@@ -10,22 +10,6 @@ exemplos em um notebook Jupyter.
 - Sprites animados, variações shiny e formas regionais.
 - Favoritos e dados do catálogo salvos em CSV.
 
-## Estrutura
-
-```text
-Pokedex_v2/
-├── Catalogo_Pokemon_2.1/
-│   ├── catalogo.py
-│   ├── jogo.py
-│   ├── catalogo_pokemons.csv
-│   └── main.ipynb
-└── Pokedex_Front_v1/
-    ├── app.py
-    ├── requirements.txt
-    ├── templates/
-    └── static/
-```
-
 ## Executar no Windows
 
 Com o Python instalado, abra um terminal na raiz do repositório e execute:
