@@ -1,0 +1,145 @@
+import csv
+from jogo import Jogo
+
+
+class Catalogo:
+    def __init__(self):
+        self.pokemons = []
+        self.favoritos = []
+
+    @staticmethod
+    def _normalizar(texto):
+        return texto.strip().lower()
+
+    #Tive que colocar o if maior porque um pokemon ele pode ter até 3 variações que mudam 1 unico atributo  
+
+    def verificar_duplicidade(self, pokemon):
+        if not isinstance(pokemon, Jogo):
+            raise TypeError("É necessário informar um objeto da classe Jogo.")
+
+        for cadastrado in self.pokemons:
+            if (cadastrado.numero_pokedex == pokemon.numero_pokedex and cadastrado.shiny == pokemon.shiny and cadastrado.regiao == pokemon.regiao):
+                return True
+        return False
+
+    def adicionar_pokemon(self, pokemon):
+        if not isinstance(pokemon, Jogo):
+            raise TypeError("É necessário informar um objeto da classe Jogo.")
+
+        if self.verificar_duplicidade(pokemon):
+            print("Cadastro não realizado: Pokémon duplicado!")
+            return False
+
+        self.pokemons.append(pokemon)
+        print(f"O Pokémon {pokemon.nome} foi adicionado ao catálogo!")
+        return True
+
+    def remover_pokemon(self, pokemon):
+        if pokemon not in self.pokemons:
+            return False
+
+        if pokemon in self.favoritos:
+            self.favoritos.remove(pokemon)
+
+        self.pokemons.remove(pokemon)
+        return True
+
+    def favoritar_pokemon(self, pokemon):
+        if pokemon not in self.pokemons or pokemon in self.favoritos:
+            return False
+
+        self.favoritos.append(pokemon)
+        return True
+
+    def desfavoritar_pokemon(self, pokemon):
+        if pokemon not in self.favoritos:
+            return False
+
+        self.favoritos.remove(pokemon)
+        return True
+
+    def listar_pokemons(self):
+        for pokemon in self.pokemons:
+            print(pokemon)
+
+    #Aqui ele vai trazer o Pokemon especifico daquele numero
+    def buscar_por_numero(self, numero, regiao, shiny=False):
+        for pokemon in self.pokemons:
+            if (pokemon.numero_pokedex == numero and
+                self._normalizar(pokemon.regiao) == self._normalizar(regiao) and
+                pokemon.shiny == shiny):
+                return pokemon
+        return None
+     # Aqui ele vai trazer as variações do pokemon daquele numero 
+    def filtrar_por_numero(self, numero):
+        return [pokemon for pokemon in self.pokemons
+            if pokemon.numero_pokedex == numero]
+
+    def filtrar_por_nome(self, termo):
+        termo = self._normalizar(termo)
+
+        return [pokemon for pokemon in self.pokemons
+                if termo in self._normalizar(pokemon.nome)]
+
+    def filtrar_por_tipo(self, termo):
+        termo = self._normalizar(termo)
+
+        return [pokemon for pokemon in self.pokemons
+                if termo == self._normalizar(pokemon.tipo1) or
+                (pokemon.tipo2 is not None and
+                 termo == self._normalizar(pokemon.tipo2))]
+
+    def filtrar_por_regiao(self, termo):
+        termo = self._normalizar(termo)
+
+        return [pokemon for pokemon in self.pokemons
+                if termo == self._normalizar(pokemon.regiao)]
+
+    def filtrar_por_geracao(self, termo):
+        termo = int(termo)
+    
+        return [pokemon for pokemon in self.pokemons
+                if termo == pokemon.geracao]
+
+    def exportar_csv(self, caminho):
+        with open(caminho, "w", encoding="utf-8", newline="") as arquivo:
+            escrever = csv.writer(arquivo)
+            cabecalho = ["nome", "tipo1", "tipo2", "foto",
+                         "numero_pokedex", "estagio_evolucao", "geracao","regiao", "favorito", "shiny"]
+            escrever.writerow(cabecalho)
+
+            for pokemon in self.pokemons:
+                if pokemon in self.favoritos:
+                    favorito = 1
+                else:
+                    favorito = 0
+
+                dados = [pokemon.nome, pokemon.tipo1, pokemon.tipo2, pokemon.foto, pokemon.numero_pokedex,
+                         pokemon.estagio_evolucao,
+                         pokemon.geracao, pokemon.regiao ,favorito, int(pokemon.shiny)]
+                escrever.writerow(dados)
+
+    def importar_csv(self, caminho):
+        with open(caminho, "r", encoding="utf-8", newline="") as arquivo:
+            ler = csv.DictReader(arquivo)
+
+            for linha in ler:
+                nome = linha["nome"]
+                tipo1 = linha["tipo1"]
+                tipo2 = linha["tipo2"] or None
+                foto = linha["foto"]
+                numero_pokedex = int(linha["numero_pokedex"])
+                estagio_evolucao = int(linha["estagio_evolucao"])
+                geracao = int(linha["geracao"])
+                regiao = linha["regiao"]
+                favorito = int(linha.get("favorito", "0"))
+                # CSVs antigos não têm a coluna shiny: assume False
+                shiny = (linha.get("shiny") or "0").strip() == "1"
+
+                pokemon = Jogo(nome, tipo1, tipo2, geracao, foto,
+                               numero_pokedex, estagio_evolucao, regiao, shiny)
+                adicionar = self.adicionar_pokemon(pokemon)
+
+                if adicionar is not False:
+                    if favorito == 1:
+                        self.favoritar_pokemon(pokemon)

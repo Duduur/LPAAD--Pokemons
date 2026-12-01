@@ -1,0 +1,12 @@
+nome,tipo1,tipo2,foto,numero_pokedex,estagio_evolucao,geracao,regiao,favorito,shiny
+Bulbasaur,Planta,Veneno,https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/1.gif,1,1,1,Kanto,0,0
+Ivysaur,Planta,Veneno,https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/2.gif,2,2,1,Kanto,0,0
+Charizard,Fogo,Voador,https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/6.gif,6,3,1,Kanto,0,0
+Pikachu,Elétrico,,https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/25.gif,25,2,1,Kanto,0,0
+Chikorita,Planta,,https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/152.gif,152,1,2,Johto,0,0
+Venusaur,Planta,Veneno,https://play.pokemonshowdown.com/sprites/gen5ani/venusaur.gif,3,3,1,Kanto,0,0
+Rapidash,Fogo,,https://play.pokemonshowdown.com/sprites/gen5ani/rapidash.gif,78,2,1,Kanto,0,0
+Rapidash,Fogo,,https://play.pokemonshowdown.com/sprites/gen5ani-shiny/rapidash.gif,100,2,1,Kanto,1,1
+charmander,Fogo,,https://play.pokemonshowdown.com/sprites/gen5ani/charmander.gif,4,1,1,Kanto,0,0
+venusaur,Planta,Veneno,https://play.pokemonshowdown.com/sprites/gen5ani-shiny/venusaur.gif,3,3,1,Kanto,1,1
+charizard,Fogo,Voador,https://play.pokemonshowdown.com/sprites/gen5ani-shiny/charizard.gif,6,3,1,Kanto,1,1
