@@ -26,7 +26,7 @@ def buscar_foto(nome, shiny=False):
 
 class Jogo:
     def __init__(self, nome, tipo1, tipo2, geracao, foto, numero_pokedex, estagio_evolucao, regiao, shiny=False):
-        self._nome = self._validar_string(nome, "nome")
+        self._nome = self._validar_string(nome, "nome").title()
         self._tipo1 = self._validar_string(tipo1, "tipo1")
         self._tipo2 = self._validar_tipo2(tipo2)
         self._foto = self._validar_string(foto, "foto")

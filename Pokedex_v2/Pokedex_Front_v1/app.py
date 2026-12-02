@@ -109,62 +109,101 @@ def sprite():
 
     return jsonify({"foto": buscar_foto(nome, shiny), "shiny": shiny})
 
-# Cadastro (o sprite é buscado na PokéAPI pelo nome)
-# Cadastro
-@app.route("/api/pokemons", methods=["POST"])
-def cadastrar():
-    dados = request.get_json() or {}
+def montar_pokemon(dados, original=None):
+    """Cria um Jogo a partir do JSON do formulário (as validações ficam na classe Jogo).
+
+    Na edição (original informado), a foto atual é mantida quando o nome e o shiny
+    não mudaram; caso contrário o sprite é buscado de novo, como no cadastro.
+    """
     nome = dados.get("nome", "")
     shiny = dados.get("shiny", False)
 
     if not isinstance(nome, str) or not nome.strip():
-        return jsonify({"erro": "Informe o nome do Pokémon."}), 400
+        raise ValueError("Informe o nome do Pokémon.")
 
     if not isinstance(shiny, bool):
-        return jsonify({"erro": "O campo shiny deve ser verdadeiro ou falso."}), 400
+        raise ValueError("O campo shiny deve ser verdadeiro ou falso.")
+
+    numero_pokedex = converter_inteiro(
+        dados.get("numero_pokedex"), "número da Pokédex"
+    )
+
+    estagio_evolucao = converter_inteiro(
+        dados.get("estagio_evolucao"), "estágio de evolução"
+    )
+
+    geracao = converter_inteiro(
+        dados.get("geracao"), "geração"
+    )
+
+    if dados.get("usar_numero") is True:
+        pasta = "official-artwork/shiny" if shiny else "official-artwork"
+        foto = (
+            "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/"
+            f"pokemon/other/{pasta}/{numero_pokedex}.png"
+        )
+    elif (original is not None
+          and Catalogo._normalizar(nome) == Catalogo._normalizar(original.nome)
+          and shiny == original.shiny):
+        foto = original.foto
+    else:
+        foto = buscar_foto(nome, shiny)
+
+    return Jogo(
+        nome,
+        dados.get("tipo1", ""),
+        dados.get("tipo2") or None,
+        geracao,
+        foto,
+        numero_pokedex,
+        estagio_evolucao,
+        dados.get("regiao", ""),
+        shiny
+    )
+
+
+# Cadastro (o sprite é buscado pelo nome)
+@app.route("/api/pokemons", methods=["POST"])
+def cadastrar():
+    dados = request.get_json() or {}
 
     try:
-        numero_pokedex = converter_inteiro(
-            dados.get("numero_pokedex"), "número da Pokédex"
-        )
-
-        estagio_evolucao = converter_inteiro(
-            dados.get("estagio_evolucao"), "estágio de evolução"
-        )
-
-        geracao = converter_inteiro(
-            dados.get("geracao"), "geração"
-        )
-
-        if dados.get("usar_numero") is True:
-            pasta = "official-artwork/shiny" if shiny else "official-artwork"
-            foto = (
-                "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/"
-                f"pokemon/other/{pasta}/{numero_pokedex}.png"
-            )
-        else:
-            foto = buscar_foto(nome, shiny)
-
-        pokemon = Jogo(
-            nome,
-            dados.get("tipo1", ""),
-            dados.get("tipo2") or None,
-            geracao,
-            foto,
-            numero_pokedex,
-            estagio_evolucao,
-            dados.get("regiao", ""),
-            shiny
-        )
-
+        pokemon = montar_pokemon(dados)
     except ValueError as erro:
         return jsonify({"erro": str(erro)}), 400
 
+    numero_pokedex = pokemon.numero_pokedex
     if not catalogo.adicionar_pokemon(pokemon):
         return jsonify({"erro": f"Já existe um Pokémon com o número {numero_pokedex}."}), 409
 
     salvar()
     return jsonify(pokemon_para_dict(pokemon)), 201
+
+
+# Edição (a variação original é identificada por número + região + shiny)
+@app.route("/api/pokemons/<int:numero>", methods=["PUT"])
+def editar(numero):
+    regiao = request.args.get("regiao", "")
+    shiny = request.args.get("shiny") == "true"
+
+    original = catalogo.buscar_por_numero(numero, regiao, shiny)
+
+    if original is None:
+        return jsonify({"erro": "Pokémon não encontrado."}), 404
+
+    dados = request.get_json() or {}
+
+    try:
+        novo = montar_pokemon(dados, original)
+    except ValueError as erro:
+        return jsonify({"erro": str(erro)}), 400
+
+    # O Catalogo valida duplicidade e mantém o favorito na nova versão
+    if not catalogo.atualizar_pokemon(original, novo):
+        return jsonify({"erro": "Já existe outro Pokémon cadastrado com esses dados."}), 409
+
+    salvar()
+    return jsonify(pokemon_para_dict(novo))
 
 # Remoção
 @app.route("/api/pokemons/<int:numero>", methods=["DELETE"])

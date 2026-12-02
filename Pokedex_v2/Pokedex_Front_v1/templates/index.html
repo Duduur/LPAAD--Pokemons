@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pokédex</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='3') }}">
 </head>
 <body>
 
@@ -192,6 +192,19 @@
                     </div>
                 </div>
 
+                <!-- Capa da Pokédex fechada (só aparece durante a abertura/fechamento) -->
+                <div class="pokedex-capa" aria-hidden="true">
+                    <svg class="capa-recorte" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        <path class="capa-recorte-luz" d="M0 87 H40 C50 87 52 44 62 44 H100"/>
+                        <path class="capa-recorte-linha" d="M0 84 H40 C50 84 52 41 62 41 H100"/>
+                    </svg>
+                    <span class="capa-lente"></span>
+                    <span class="capa-luzes"><i></i><i></i><i></i></span>
+                    <span class="capa-seta"></span>
+                    <span class="capa-fenda"></span>
+                    <span class="capa-dobradica"></span>
+                </div>
+
             </form>
         </div>
     </div>
@@ -215,6 +228,6 @@
 
     <div id="aviso" class="aviso" hidden></div>
 
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v='3') }}"></script>
 </body>
 </html>

@@ -43,6 +43,29 @@ class Catalogo:
 
         self.pokemons.remove(pokemon)
         return True
+    
+    def atualizar_pokemon(self, pokemon, novo_pokemon):
+        if not isinstance(novo_pokemon, Jogo):
+            raise TypeError("É necessário informar um objeto da classe Jogo.")
+
+        if pokemon not in self.pokemons:
+            return False
+
+        for cadastrado in self.pokemons:
+            if cadastrado is not pokemon:
+                if (cadastrado.numero_pokedex == novo_pokemon.numero_pokedex and
+                    self._normalizar(cadastrado.regiao) == self._normalizar(novo_pokemon.regiao) and
+                    cadastrado.shiny == novo_pokemon.shiny):
+                    return False
+
+        indice = self.pokemons.index(pokemon)
+        self.pokemons[indice] = novo_pokemon
+
+        if pokemon in self.favoritos:
+            self.favoritos.remove(pokemon)
+            self.favoritos.append(novo_pokemon)
+
+        return True
 
     def favoritar_pokemon(self, pokemon):
         if pokemon not in self.pokemons or pokemon in self.favoritos:

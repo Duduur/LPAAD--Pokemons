@@ -374,8 +374,9 @@ const telaPrevia = document.getElementById("tela-previa");
 const previaShiny = document.getElementById("previa-shiny");
 let buscaSprite = 0;
 let timerSprite;
-let modoSprite = "nome"; // "nome" ou "numero"
+let modoSprite = "nome"; // "nome", "numero" ou "atual" (foto já salva, na edição)
 let shiny = false;
+let pokemonEditando = null; // variação sendo editada (null = cadastro novo)
 
 // ---------- Botão shiny ----------
 function definirShiny(valor) {
@@ -422,8 +423,28 @@ function limparSprite() {
     spriteStatus.textContent = "Digite o nome para visualizar a imagem.";
 }
 
+// Na edição, se o nome e o shiny continuam os do cadastro, o servidor mantém a foto
+// salva; então a prévia mostra essa mesma foto.
+function mantemFotoAtual() {
+    return Boolean(pokemonEditando)
+        && cadNome.value.trim().toLowerCase() === pokemonEditando.nome.toLowerCase()
+        && shiny === Boolean(pokemonEditando.shiny);
+}
+
+function mostrarFotoAtual() {
+    buscaSprite++;
+    modoSprite = "atual";
+    definirEstado("buscando");
+    spriteStatus.textContent = "Carregando imagem atual...";
+    spritePreview.src = pokemonEditando.foto;
+}
+
 async function visualizarSprite() {
     const nome = cadNome.value.trim();
+    if (nome && mantemFotoAtual()) {
+        mostrarFotoAtual();
+        return;
+    }
     const id = ++buscaSprite;
     if (!nome) return;
     modoSprite = "nome";
@@ -482,6 +503,7 @@ spritePreview.addEventListener("load", () => {
     definirEstado("ok");
     spriteStatus.textContent = modoSprite === "numero"
         ? "Imagem pelo número informado; confira se corresponde ao nome."
+        : modoSprite === "atual" ? "Imagem atual do Pokémon."
         : shiny ? "Versão shiny encontrada!" : "Imagem encontrada!";
 });
 spritePreview.addEventListener("error", () => {
@@ -490,6 +512,9 @@ spritePreview.addEventListener("error", () => {
     definirEstado("erro");
     if (modoSprite === "numero") {
         spriteStatus.textContent = "Não há imagem para esse número.";
+    } else if (modoSprite === "atual") {
+        spriteStatus.textContent = "Não foi possível carregar a imagem atual. Você pode usar a imagem pelo número.";
+        alternativa.hidden = false;
     } else {
         spriteStatus.textContent = "Imagem não encontrada. Confira a grafia do nome ou use o número.";
         alternativa.hidden = false;
@@ -532,6 +557,8 @@ async function verificarNumero() {
     const numero = Number(cadNumero.value);
     const id = ++buscaNumero;
     marcarNumero("");
+    // Na edição, a regra de duplicidade é só a do Catalogo.atualizar_pokemon (no servidor)
+    if (pokemonEditando) return;
     if (!cadNumero.value || !Number.isInteger(numero) || numero < 1) return;
     try {
         const resposta = await fetch("/api/pokemons?" + new URLSearchParams({busca: numero}));
@@ -578,12 +605,17 @@ async function cadastrarPokemon(evento) {
     dados.usar_numero = usarNumero.checked;
     dados.shiny = shiny;
 
+    const editando = pokemonEditando;
+    const url = editando
+        ? `/api/pokemons/${editando.numero_pokedex}?${parametrosVariacao(editando)}`
+        : "/api/pokemons";
+
     botaoSalvar.disabled = true;
     botaoSalvar.textContent = "Salvando...";
 
     try {
-        const resposta = await fetch("/api/pokemons", {
-            method: "POST",
+        const resposta = await fetch(url, {
+            method: editando ? "PUT" : "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(dados)
         });
@@ -591,7 +623,7 @@ async function cadastrarPokemon(evento) {
 
         if (!resposta.ok) {
             if ([503, 504].includes(resposta.status)) alternativa.hidden = false;
-            if (resposta.status === 409) {
+            if (resposta.status === 409 && !editando) {
                 marcarNumero("Essa variação já está cadastrada.");
                 cadNumero.focus();
             }
@@ -601,14 +633,16 @@ async function cadastrarPokemon(evento) {
         }
 
         fecharModal();
-        mostrarAviso(`O Pokémon ${resultado.nome} foi adicionado ao catálogo!`);
+        mostrarAviso(editando
+            ? `As alterações de ${descreverVariacao(resultado)} foram salvas!`
+            : `O Pokémon ${resultado.nome} foi adicionado ao catálogo!`);
         carregarPokemons();
     } catch (erro) {
         formErro.textContent = "Não foi possível conectar ao servidor.";
         formErro.hidden = false;
     } finally {
         botaoSalvar.disabled = false;
-        botaoSalvar.textContent = "Cadastrar";
+        botaoSalvar.textContent = editando ? "Salvar alterações" : "Cadastrar";
     }
 }
 
@@ -663,6 +697,11 @@ function criarCard(pokemon, indice) {
                     <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z" fill="currentColor"/>
                 </svg>
             </button>
+            <button type="button" class="card-editar" title="Editar">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M4 17.2V20h2.8l9.6-9.6-2.8-2.8zM18.7 8.1a1 1 0 0 0 0-1.4l-1.4-1.4a1 1 0 0 0-1.4 0l-1.2 1.2 2.8 2.8z" fill="currentColor"/>
+                </svg>
+            </button>
         </div>
         <div class="card-info">
             <p class="card-numero">${formatarNumero(pokemon.numero_pokedex)}</p>
@@ -676,6 +715,8 @@ function criarCard(pokemon, indice) {
         .addEventListener("click", () => alternarFavorito(pokemon));
     item.querySelector(".card-remover")
         .addEventListener("click", () => removerPokemon(pokemon));
+    item.querySelector(".card-editar")
+        .addEventListener("click", () => abrirModal(pokemon));
 
     return item;
 }
@@ -706,9 +747,30 @@ function redefinirFiltros() {
 // Abertura/fechamento em forma de livro: o CSS anima as classes "abrindo" e "fechando".
 // O fim de cada fase é detectado pelo evento "animationend", com um tempo-limite de
 // segurança, para que o modal nunca fique preso (nem dependa de imagens externas).
-const TEMPO_ABRIR = 800;   // ms (abrir-tampa: 0.15s + 0.6s)
-const TEMPO_FECHAR = 720;  // ms (fundo-sair: 0.45s + 0.22s)
+const TEMPO_ABRIR = 1100;  // ms (abrir-tampa: 1.1s)
+const TEMPO_FECHAR = 1100; // ms (fundo-sair: 0.85s + 0.25s)
+const capaPokedex = document.querySelector(".pokedex-capa");
 let timerAnimacaoModal;
+
+// A capa (Pokédex fechada) cobre a metade esquerda + a dobradiça e gira na borda
+// da tampa direita. As medidas vêm do layout atual, então valem em qualquer largura.
+function posicionarCapa() {
+    const esq = formCadastro.querySelector(".pokedex-esq");
+    const dir = formCadastro.querySelector(".pokedex-dir");
+    const vertical = getComputedStyle(formCadastro).flexDirection === "column";
+    const largura = vertical ? esq.offsetWidth : dir.offsetLeft - esq.offsetLeft;
+    const altura = vertical ? dir.offsetTop - esq.offsetTop : esq.offsetHeight;
+    Object.assign(capaPokedex.style, {
+        left: `${esq.offsetLeft}px`,
+        top: `${esq.offsetTop}px`,
+        width: `${largura}px`,
+        height: `${altura}px`
+    });
+    // Fechada, a Pokédex fica centralizada (no modo empilhado ela já começa no topo)
+    const deslizeX = vertical ? 0 : formCadastro.offsetWidth / 2 - (esq.offsetLeft + largura / 2);
+    formCadastro.style.setProperty("--deslize-x", `${Math.round(deslizeX)}px`);
+    formCadastro.style.setProperty("--deslize-y", "0px");
+}
 
 function finalizarAnimacaoModal() {
     clearTimeout(timerAnimacaoModal);
@@ -733,13 +795,45 @@ function animarModal(classe, tempo) {
     modal.classList.remove("abrindo", "fechando");
     void modal.offsetWidth; // reinicia a animação mesmo se a classe for repetida
     modal.classList.add(classe);
+    posicionarCapa(); // medido já com a classe aplicada (layout final da animação)
     modal.addEventListener("animationend", aoTerminarAnimacaoModal);
     timerAnimacaoModal = setTimeout(finalizarAnimacaoModal, tempo + 150);
 }
 
-function abrirModal() {
+// Garante que o valor salvo apareça no <select>, mesmo que não esteja nas opções fixas
+function selecionarValor(select, valor) {
+    const texto = valor == null ? "" : String(valor);
+    if (texto && ![...select.options].some((opcao) => opcao.value === texto)) {
+        criarOpcoes(select, [[texto, texto]]);
+    }
+    select.value = texto;
+}
+
+// Edição: preenche o formulário com os atributos atuais da variação
+function preencherFormulario(pokemon) {
+    cadNome.value = pokemon.nome;
+    cadNumero.value = pokemon.numero_pokedex;
+    selecionarValor(cadEstagio, pokemon.estagio_evolucao);
+    selecionarValor(cadTipo1, pokemon.tipo1);
+    selecionarValor(cadTipo2, pokemon.tipo2 || "");
+    selecionarValor(cadGeracao, pokemon.geracao);
+    selecionarValor(cadRegiao, pokemon.regiao);
+    definirShiny(Boolean(pokemon.shiny));
+
+    // Foto salva pelo número (arte oficial): mantém a opção marcada
+    if (pokemon.foto.includes("/official-artwork/")) {
+        usarNumero.checked = true;
+        alternativa.hidden = false;
+        visualizarAlternativa();
+    } else {
+        mostrarFotoAtual();
+    }
+}
+
+function abrirModal(pokemon = null) {
     formCadastro.reset();
     limparSprite();
+    pokemonEditando = pokemon;
     cadRegiao.value = REGIOES[1];
     formErro.hidden = true;
     definirShiny(false);
@@ -747,6 +841,9 @@ function abrirModal() {
     clearTimeout(timerNumero);
     buscaNumero++;
     marcarNumero("");
+    document.getElementById("modal-titulo").textContent = pokemon ? "Editar Pokémon" : "Cadastrar Pokémon";
+    botaoSalvar.textContent = pokemon ? "Salvar alterações" : "Cadastrar";
+    if (pokemon) preencherFormulario(pokemon);
     sincronizarTipos();
     atualizarPrevia();
     modal.hidden = false;
@@ -813,7 +910,7 @@ filtroGeracao.addEventListener("change", carregarPokemons);
 document.getElementById("botao-topo").addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
 });
-document.getElementById("botao-cadastrar").addEventListener("click", abrirModal);
+document.getElementById("botao-cadastrar").addEventListener("click", () => abrirModal());
 document.getElementById("botao-fechar").addEventListener("click", fecharModal);
 document.getElementById("botao-cancelar").addEventListener("click", fecharModal);
 seletorOrdem.addEventListener("change", renderizar);
