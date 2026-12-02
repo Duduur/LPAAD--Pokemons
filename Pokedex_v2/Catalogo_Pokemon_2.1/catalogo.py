@@ -1,5 +1,5 @@
 import csv
-from jogo import Jogo
+from jogo import Jogo, buscar_foto, normalizar_nome
 
 
 class Catalogo:
@@ -11,14 +11,14 @@ class Catalogo:
     def _normalizar(texto):
         return texto.strip().lower()
 
-    #Tive que colocar o if maior porque um pokemon ele pode ter até 3 variações que mudam 1 unico atributo  
+    # O número e o nome identificam a espécie e a forma regional.  
 
     def verificar_duplicidade(self, pokemon):
         if not isinstance(pokemon, Jogo):
             raise TypeError("É necessário informar um objeto da classe Jogo.")
 
         for cadastrado in self.pokemons:
-            if (cadastrado.numero_pokedex == pokemon.numero_pokedex and cadastrado.shiny == pokemon.shiny and cadastrado.regiao == pokemon.regiao):
+            if (cadastrado.numero_pokedex == pokemon.numero_pokedex and normalizar_nome(cadastrado.nome) == normalizar_nome(pokemon.nome)):
                 return True
         return False
 
@@ -54,8 +54,7 @@ class Catalogo:
         for cadastrado in self.pokemons:
             if cadastrado is not pokemon:
                 if (cadastrado.numero_pokedex == novo_pokemon.numero_pokedex and
-                    self._normalizar(cadastrado.regiao) == self._normalizar(novo_pokemon.regiao) and
-                    cadastrado.shiny == novo_pokemon.shiny):
+                    normalizar_nome(cadastrado.nome) == normalizar_nome(novo_pokemon.nome)):
                     return False
 
         indice = self.pokemons.index(pokemon)
@@ -86,11 +85,10 @@ class Catalogo:
             print(pokemon)
 
     #Aqui ele vai trazer o Pokemon especifico daquele numero
-    def buscar_por_numero(self, numero, regiao, shiny=False):
+    def buscar_por_numero(self, numero, nome):
         for pokemon in self.pokemons:
             if (pokemon.numero_pokedex == numero and
-                self._normalizar(pokemon.regiao) == self._normalizar(regiao) and
-                pokemon.shiny == shiny):
+                normalizar_nome(pokemon.nome) == normalizar_nome(nome)):
                 return pokemon
         return None
      # Aqui ele vai trazer as variações do pokemon daquele numero 
@@ -128,7 +126,7 @@ class Catalogo:
         with open(caminho, "w", encoding="utf-8", newline="") as arquivo:
             escrever = csv.writer(arquivo)
             cabecalho = ["nome", "tipo1", "tipo2", "foto",
-                         "numero_pokedex", "estagio_evolucao", "geracao","regiao", "favorito", "shiny"]
+                         "numero_pokedex", "estagio_evolucao", "geracao","regiao", "favorito", "descricao"]
             escrever.writerow(cabecalho)
 
             for pokemon in self.pokemons:
@@ -139,7 +137,7 @@ class Catalogo:
 
                 dados = [pokemon.nome, pokemon.tipo1, pokemon.tipo2, pokemon.foto, pokemon.numero_pokedex,
                          pokemon.estagio_evolucao,
-                         pokemon.geracao, pokemon.regiao ,favorito, int(pokemon.shiny)]
+                         pokemon.geracao, pokemon.regiao ,favorito, pokemon.descricao]
                 escrever.writerow(dados)
 
     def importar_csv(self, caminho):
@@ -156,13 +154,17 @@ class Catalogo:
                 geracao = int(linha["geracao"])
                 regiao = linha["regiao"]
                 favorito = int(linha.get("favorito", "0"))
-                # CSVs antigos não têm a coluna shiny: assume False
-                shiny = (linha.get("shiny") or "0").strip() == "1"
+                descricao = linha.get("descricao") or "Descrição não disponível."
+                # Shiny agora é apenas visual. Recupera o sprite normal de CSVs antigos.
+                if "shiny" in linha:
+                    foto = buscar_foto(nome)
 
                 pokemon = Jogo(nome, tipo1, tipo2, geracao, foto,
-                               numero_pokedex, estagio_evolucao, regiao, shiny)
-                adicionar = self.adicionar_pokemon(pokemon)
+                               numero_pokedex, estagio_evolucao, regiao, descricao)
+                existente = self.buscar_por_numero(numero_pokedex, nome)
+                if existente is None:
+                    self.adicionar_pokemon(pokemon)
+                    existente = pokemon
 
-                if adicionar is not False:
-                    if favorito == 1:
-                        self.favoritar_pokemon(pokemon)
+                if favorito == 1:
+                    self.favoritar_pokemon(existente)

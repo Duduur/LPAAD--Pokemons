@@ -310,16 +310,20 @@ botaoLimparBusca.addEventListener("click", () => {
 });
 
 // ---------- Identificação de cada variação ----------
-// Uma variação é única pela combinação número + região + shiny.
+// O back-end identifica cada Pokémon pelo número (na URL) + nome (Catalogo.buscar_por_numero).
 function parametrosVariacao(pokemon) {
-    return new URLSearchParams({
-        regiao: pokemon.regiao,
-        shiny: String(Boolean(pokemon.shiny)) // o backend espera "true" ou "false"
-    });
+    return new URLSearchParams({ nome: pokemon.nome });
 }
 
 function descreverVariacao(pokemon) {
-    return `${pokemon.nome} (${pokemon.regiao}${pokemon.shiny ? ", shiny" : ""})`;
+    return pokemon.nome;
+}
+
+// Shiny é só visual: guarda quais cards estão mostrando o sprite shiny (não vai para o CSV)
+const cardsShiny = new Set();
+
+function chavePokemon(pokemon) {
+    return `${pokemon.numero_pokedex}|${pokemon.nome}`;
 }
 
 async function alternarFavorito(pokemon) {
@@ -345,6 +349,7 @@ async function removerPokemon(pokemon) {
     const resposta = await fetch(url, { method: "DELETE" });
     const dados = await resposta.json();
 
+    if (resposta.ok) cardsShiny.delete(chavePokemon(pokemon));
     mostrarAviso(resposta.ok
         ? `${descreverVariacao(pokemon)} foi removido do catálogo.`
         : dados.erro);
@@ -368,52 +373,29 @@ const previaNome = document.getElementById("previa-nome");
 const previaNumero = document.getElementById("previa-numero");
 const previaDetalhe = document.getElementById("previa-detalhe");
 const previaTipos = document.getElementById("previa-tipos");
-const botaoShiny = document.getElementById("botao-shiny");
-const shinyEstado = document.getElementById("shiny-estado");
-const telaPrevia = document.getElementById("tela-previa");
-const previaShiny = document.getElementById("previa-shiny");
+const cadDescricao = document.getElementById("cad-descricao");
+const infoStatus = document.getElementById("info-status");
 let buscaSprite = 0;
 let timerSprite;
+let buscaInfo = 0;
 let modoSprite = "nome"; // "nome", "numero" ou "atual" (foto já salva, na edição)
-let shiny = false;
 let pokemonEditando = null; // variação sendo editada (null = cadastro novo)
 
-// ---------- Botão shiny ----------
-function definirShiny(valor) {
-    shiny = valor;
-    botaoShiny.setAttribute("aria-pressed", String(shiny));
-    shinyEstado.textContent = shiny ? "ON" : "OFF";
-    telaPrevia.classList.toggle("shiny", shiny);
-    previaShiny.hidden = !shiny;
-}
-
-function atualizarSpriteAtual() {
-    if (usarNumero.checked) visualizarAlternativa();
-    else if (cadNome.value.trim()) visualizarSprite();
-}
-
-botaoShiny.addEventListener("click", () => {
-    definirShiny(!shiny);
-    // Reinicia a animação de "estouro" de brilhos
-    telaPrevia.classList.remove("estouro");
-    void telaPrevia.offsetWidth;
-    if (shiny) telaPrevia.classList.add("estouro");
-    atualizarSpriteAtual();
-});
-
 // LEDs do topo indicam o estado da busca: "buscando", "ok" ou "erro"
-function definirEstado(estado) {
-    pokedexTopo.dataset.estado = estado || "";
+function definirEstado(estado, topo = pokedexTopo) {
+    topo.dataset.estado = estado || "";
 }
 
 function urlPorNumero(numero) {
-    const pasta = shiny ? "official-artwork/shiny" : "official-artwork";
-    return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/${pasta}/${numero}.png`;
+    return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${numero}.png`;
 }
 
 function limparSprite() {
     buscaSprite++;
+    buscaInfo++;
+    infoStatus.textContent = "";
     clearTimeout(timerSprite);
+    spriteReserva = "";
     spritePreview.hidden = true;
     spritePreview.removeAttribute("src");
     alternativa.hidden = true;
@@ -423,19 +405,22 @@ function limparSprite() {
     spriteStatus.textContent = "Digite o nome para visualizar a imagem.";
 }
 
-// Na edição, se o nome e o shiny continuam os do cadastro, o servidor mantém a foto
+// Na edição, se o nome continua o do cadastro, o servidor mantém a foto
 // salva; então a prévia mostra essa mesma foto.
 function mantemFotoAtual() {
     return Boolean(pokemonEditando)
-        && cadNome.value.trim().toLowerCase() === pokemonEditando.nome.toLowerCase()
-        && shiny === Boolean(pokemonEditando.shiny);
+        && cadNome.value.trim().toLowerCase() === pokemonEditando.nome.toLowerCase();
 }
+
+// PNG estático (gen5) tentado uma única vez quando o GIF não carregar
+let spriteReserva = "";
 
 function mostrarFotoAtual() {
     buscaSprite++;
     modoSprite = "atual";
     definirEstado("buscando");
     spriteStatus.textContent = "Carregando imagem atual...";
+    spriteReserva = pokemonEditando.foto_estatica || "";
     spritePreview.src = pokemonEditando.foto;
 }
 
@@ -451,7 +436,7 @@ async function visualizarSprite() {
     definirEstado("buscando");
     spriteStatus.textContent = "Buscando imagem...";
     try {
-        const resposta = await fetch("/api/sprite?" + new URLSearchParams({nome, shiny: shiny ? "1" : "0"}));
+        const resposta = await fetch("/api/sprite?" + new URLSearchParams({nome}));
         const dados = await resposta.json();
         if (id !== buscaSprite || modal.hidden) return;
         if (!resposta.ok) {
@@ -461,6 +446,7 @@ async function visualizarSprite() {
             return;
         }
         // A confirmação só aparece quando a imagem realmente carregar (evento "load")
+        spriteReserva = dados.foto_estatica || "";
         spritePreview.src = dados.foto;
     } catch {
         if (id === buscaSprite) {
@@ -470,9 +456,40 @@ async function visualizarSprite() {
     }
 }
 
+// Número nacional e descrição pelo nome (buscar_informacoes do jogo.py, via /api/informacoes)
+async function buscarInformacoes() {
+    const nome = cadNome.value.trim();
+    const id = ++buscaInfo;
+    if (!nome) return;
+    infoStatus.textContent = "Buscando número e descrição...";
+    try {
+        const resposta = await fetch("/api/informacoes?" + new URLSearchParams({nome}));
+        const dados = await resposta.json();
+        if (id !== buscaInfo || modal.hidden) return;
+        if (!resposta.ok) {
+            infoStatus.textContent = `${dados.erro} Preencha o número manualmente.`;
+            return;
+        }
+        cadNumero.value = dados.numero_pokedex;
+        cadDescricao.value = dados.descricao;
+        infoStatus.textContent = "Número e descrição preenchidos automaticamente.";
+        if (usarNumero.checked) visualizarAlternativa();
+        atualizarPrevia();
+        agendarVerificacaoNumero();
+    } catch {
+        if (id === buscaInfo) infoStatus.textContent = "Não foi possível conectar ao servidor local.";
+    }
+}
+
 cadNome.addEventListener("input", () => {
     limparSprite();
-    if (cadNome.value.trim()) timerSprite = setTimeout(visualizarSprite, 450);
+    agendarVerificacaoNumero();
+    if (cadNome.value.trim()) {
+        timerSprite = setTimeout(() => {
+            visualizarSprite();
+            buscarInformacoes();
+        }, 450);
+    }
 });
 
 function visualizarAlternativa() {
@@ -484,6 +501,7 @@ function visualizarAlternativa() {
     }
     modoSprite = "numero";
     buscaSprite++;
+    spriteReserva = "";
     const numero = Number(cadNumero.value);
     if (!Number.isInteger(numero) || numero < 1 || numero > 1025) {
         spritePreview.hidden = true;
@@ -504,10 +522,16 @@ spritePreview.addEventListener("load", () => {
     spriteStatus.textContent = modoSprite === "numero"
         ? "Imagem pelo número informado; confira se corresponde ao nome."
         : modoSprite === "atual" ? "Imagem atual do Pokémon."
-        : shiny ? "Versão shiny encontrada!" : "Imagem encontrada!";
+        : "Imagem encontrada!";
 });
 spritePreview.addEventListener("error", () => {
     if (modal.hidden || !spritePreview.getAttribute("src")) return;
+    // Sem GIF animado: troca pelo PNG estático correspondente (continua pixel art)
+    if (modoSprite !== "numero" && spriteReserva && spritePreview.getAttribute("src") !== spriteReserva) {
+        spritePreview.src = spriteReserva;
+        spriteReserva = "";
+        return;
+    }
     spritePreview.hidden = true;
     definirEstado("erro");
     if (modoSprite === "numero") {
@@ -559,15 +583,16 @@ async function verificarNumero() {
     marcarNumero("");
     // Na edição, a regra de duplicidade é só a do Catalogo.atualizar_pokemon (no servidor)
     if (pokemonEditando) return;
-    if (!cadNumero.value || !Number.isInteger(numero) || numero < 1) return;
+    const nome = cadNome.value.trim();
+    if (!nome || !cadNumero.value || !Number.isInteger(numero) || numero < 1) return;
     try {
-        const resposta = await fetch("/api/pokemons?" + new URLSearchParams({busca: numero}));
-        const encontrados = await resposta.json();
+        // Conflito = mesmo número + mesmo nome (Catalogo.buscar_por_numero no servidor)
+        const resposta = await fetch(`/api/pokemons/${numero}?` + new URLSearchParams({nome}));
         if (id !== buscaNumero || modal.hidden) return;
-        // Só é conflito se já existir a mesma variação (mesma região e mesmo shiny)
-        const mesmaVariacao = encontrados.find((p) =>
-            normalizar(p.regiao) === normalizar(cadRegiao.value) && Boolean(p.shiny) === shiny);
-        if (mesmaVariacao) marcarNumero(`Já usado por ${descreverVariacao(mesmaVariacao)}.`);
+        if (resposta.ok) {
+            const existente = await resposta.json();
+            marcarNumero(`Já usado por ${descreverVariacao(existente)}.`);
+        }
     } catch {
         // Sem conexão: o servidor valida de novo ao cadastrar
     }
@@ -583,9 +608,6 @@ cadNumero.addEventListener("input", () => {
     if (usarNumero.checked) visualizarAlternativa();
     agendarVerificacaoNumero();
 });
-// Mudar região ou shiny muda a variação, então o aviso precisa ser refeito
-cadRegiao.addEventListener("change", agendarVerificacaoNumero);
-botaoShiny.addEventListener("click", agendarVerificacaoNumero);
 cadTipo1.addEventListener("change", sincronizarTipos);
 formCadastro.addEventListener("input", atualizarPrevia);
 formCadastro.addEventListener("change", atualizarPrevia);
@@ -603,7 +625,6 @@ async function cadastrarPokemon(evento) {
 
     const dados = Object.fromEntries(new FormData(formCadastro));
     dados.usar_numero = usarNumero.checked;
-    dados.shiny = shiny;
 
     const editando = pokemonEditando;
     const url = editando
@@ -624,7 +645,7 @@ async function cadastrarPokemon(evento) {
         if (!resposta.ok) {
             if ([503, 504].includes(resposta.status)) alternativa.hidden = false;
             if (resposta.status === 409 && !editando) {
-                marcarNumero("Essa variação já está cadastrada.");
+                marcarNumero("Esse Pokémon já está cadastrado.");
                 cadNumero.focus();
             }
             formErro.textContent = resultado.erro;
@@ -632,6 +653,8 @@ async function cadastrarPokemon(evento) {
             return;
         }
 
+        // O nome pode ter mudado: o card editado continua com o shiny que estava
+        if (editando && cardsShiny.delete(chavePokemon(editando))) cardsShiny.add(chavePokemon(resultado));
         fecharModal();
         mostrarAviso(editando
             ? `As alterações de ${descreverVariacao(resultado)} foram salvas!`
@@ -667,17 +690,86 @@ function criarTipo(tipo) {
     return `<span class="tipo" style="background:${fundo};color:${texto}">${escapar(tipo)}</span>`;
 }
 
+// ---------- Transformação Shiny (card e detalhes) ----------
+// Ativar: o sprite clareia, estrelas de 4 pontas giram ao redor, faíscas se espalham e,
+// no auge do brilho, o sprite troca para o Shiny. Desativar: esmaece e troca suavemente.
+// O efeito fica numa camada absoluta (.efeito-shiny) e só usa transform/opacity/filter,
+// então não desloca o layout. Cada "palco" guarda um número da troca atual: cliques
+// rápidos cancelam a anterior sem deixar estrelas ou classes presas.
+const DURACAO_SHINY = 800; // ms (deve acompanhar o CSS)
+const TROCA_SHINY = 300;   // ms: momento da troca do sprite, no auge do brilho
+const trocasShiny = new WeakMap();
+
+function cancelarShiny(palco) {
+    trocasShiny.set(palco, (trocasShiny.get(palco) || 0) + 1);
+    palco.classList.remove("shiny-ativando", "shiny-desativando");
+    for (const efeito of palco.querySelectorAll(".efeito-shiny")) efeito.remove();
+}
+
+function criarEfeitoShiny(palco, imagem) {
+    const efeito = document.createElement("span");
+    efeito.className = "efeito-shiny";
+    efeito.setAttribute("aria-hidden", "true");
+    efeito.innerHTML = `<b class="aura-shiny"></b>`;
+    const raio = Math.max(36, (imagem.offsetWidth || 120) * 0.5);
+    const adicionar = (classe, quantidade, distancia, atrasoMaximo, tamanhos) => {
+        for (let i = 0; i < quantidade; i++) {
+            const angulo = (i / quantidade) * 2 * Math.PI + Math.random() * 0.6;
+            const raioItem = raio * (distancia + Math.random() * 0.45);
+            const item = document.createElement("i");
+            item.className = classe;
+            item.style.setProperty("--x", `${Math.round(Math.cos(angulo) * raioItem)}px`);
+            item.style.setProperty("--y", `${Math.round(Math.sin(angulo) * raioItem)}px`);
+            item.style.setProperty("--atraso", `${Math.round(Math.random() * atrasoMaximo)}ms`);
+            item.style.setProperty("--tamanho", `${tamanhos[0] + Math.round(Math.random() * (tamanhos[1] - tamanhos[0]))}px`);
+            efeito.appendChild(item);
+        }
+    };
+    adicionar("estrela", 8, 0.55, 220, [16, 26]);
+    adicionar("faisca", 12, 0.8, 150, [3, 6]);
+    palco.appendChild(efeito);
+}
+
+// A animação começa na hora; o sprite novo carrega em paralelo (carregando = Promise da URL)
+// e trocar(url) é chamada no auge do brilho. Devolve false se foi cancelada.
+async function animarShiny(palco, imagem, ativar, carregando, trocar) {
+    cancelarShiny(palco);
+    const id = trocasShiny.get(palco);
+    void palco.offsetWidth; // reinicia as animações mesmo em cliques seguidos
+    palco.classList.add(ativar ? "shiny-ativando" : "shiny-desativando");
+    if (ativar) criarEfeitoShiny(palco, imagem);
+
+    const [url] = await Promise.all([carregando, esperar(TROCA_SHINY)]);
+    if (trocasShiny.get(palco) !== id) return false;
+    trocar(url);
+
+    await esperar(DURACAO_SHINY - TROCA_SHINY);
+    if (trocasShiny.get(palco) === id) cancelarShiny(palco);
+    return true;
+}
+
+// Ícone de brilho usado nos botões shiny
+const ICONE_SHINY = `
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M10 5.5Q10 14 18.5 14Q10 14 10 22.5Q10 14 1.5 14Q10 14 10 5.5Z" fill="currentColor"/>
+        <path d="M18 1.5Q18 6 22.5 6Q18 6 18 10.5Q18 6 13.5 6Q18 6 18 1.5Z" fill="currentColor"/>
+    </svg>`;
+
 function criarCard(pokemon, indice) {
     const item = document.createElement("li");
-    item.className = pokemon.shiny ? "card card-e-shiny" : "card";
+    const chave = chavePokemon(pokemon);
+    let shinyCard = cardsShiny.has(chave);
+    item.className = shinyCard ? "card card-e-shiny" : "card";
     item.style.animationDelay = `${Math.min(indice, 12) * 30}ms`;
+    item.tabIndex = 0;
+    item.setAttribute("aria-label", `Ver detalhes de ${pokemon.nome}`);
 
     let tipos = criarTipo(pokemon.tipo1);
     if (pokemon.tipo2) tipos += criarTipo(pokemon.tipo2);
 
     item.innerHTML = `
         <div class="card-imagem">
-            <img src="${escapar(pokemon.foto)}" alt="${escapar(pokemon.nome)}" loading="lazy">
+            <img src="${escapar(shinyCard ? pokemon.foto_shiny : pokemon.foto)}" alt="${escapar(pokemon.nome)}" loading="lazy">
             <button type="button" class="card-favorito ${pokemon.favorito ? "ativo" : ""}"
                     title="${pokemon.favorito ? "Desfavoritar" : "Favoritar"}">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -685,13 +777,11 @@ function criarCard(pokemon, indice) {
                           fill="currentColor"/>
                 </svg>
             </button>
-            ${pokemon.shiny ? `<span class="card-shiny" title="Shiny">
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                    <path d="M10 5.5Q10 14 18.5 14Q10 14 10 22.5Q10 14 1.5 14Q10 14 10 5.5Z" fill="currentColor"/>
-                    <path d="M18 1.5Q18 6 22.5 6Q18 6 18 10.5Q18 6 13.5 6Q18 6 18 1.5Z" fill="currentColor"/>
-                </svg>
+            <button type="button" class="card-shiny" aria-pressed="${shinyCard}"
+                    title="${shinyCard ? "Ver sprite normal" : "Ver sprite shiny"}">
+                ${ICONE_SHINY}
                 <span class="visualmente-oculto">Shiny</span>
-            </span>` : ""}
+            </button>
             <button type="button" class="card-remover" title="Remover">
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                     <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z" fill="currentColor"/>
@@ -717,6 +807,45 @@ function criarCard(pokemon, indice) {
         .addEventListener("click", () => removerPokemon(pokemon));
     item.querySelector(".card-editar")
         .addEventListener("click", () => abrirModal(pokemon));
+
+    // Sem GIF animado: troca pelo PNG estático (só se o erro for da imagem atual)
+    const imagemCard = item.querySelector(".card-imagem img");
+    imagemCard.addEventListener("error", () => {
+        const animado = shinyCard ? pokemon.foto_shiny : pokemon.foto;
+        const estatico = shinyCard ? pokemon.foto_shiny_estatica : pokemon.foto_estatica;
+        if (estatico && imagemCard.getAttribute("src") === animado) imagemCard.src = estatico;
+    });
+
+    // Alterna entre o sprite normal e o shiny sem alterar o cadastro
+    const botaoShinyCard = item.querySelector(".card-shiny");
+    const caixaImagem = item.querySelector(".card-imagem");
+    botaoShinyCard.addEventListener("click", () => {
+        shinyCard = !shinyCard;
+        const ativar = shinyCard;
+        if (ativar) cardsShiny.add(chave);
+        else cardsShiny.delete(chave);
+        botaoShinyCard.setAttribute("aria-pressed", String(ativar));
+        botaoShinyCard.title = ativar ? "Ver sprite normal" : "Ver sprite shiny";
+
+        // Pré-carrega o sprite (GIF ou, se faltar, o PNG) durante o brilho: a troca não pisca
+        const animado = ativar ? pokemon.foto_shiny : pokemon.foto;
+        const estatico = ativar ? pokemon.foto_shiny_estatica : pokemon.foto_estatica;
+        animarShiny(caixaImagem, imagemCard, ativar, carregarImagem([animado, estatico]), (url) => {
+            imagemCard.src = url || animado;
+            item.classList.toggle("card-e-shiny", ativar);
+        });
+    });
+
+    // Clique no card (fora dos botões) abre os detalhes
+    item.addEventListener("click", (evento) => {
+        if (!evento.target.closest("button")) abrirDetalhes(pokemon, item);
+    });
+    item.addEventListener("keydown", (evento) => {
+        if (evento.target === item && (evento.key === "Enter" || evento.key === " ")) {
+            evento.preventDefault();
+            abrirDetalhes(pokemon, item);
+        }
+    });
 
     return item;
 }
@@ -749,56 +878,74 @@ function redefinirFiltros() {
 // segurança, para que o modal nunca fique preso (nem dependa de imagens externas).
 const TEMPO_ABRIR = 1100;  // ms (abrir-tampa: 1.1s)
 const TEMPO_FECHAR = 1100; // ms (fundo-sair: 0.85s + 0.25s)
-const capaPokedex = document.querySelector(".pokedex-capa");
-let timerAnimacaoModal;
+// A mesma animação serve para o cadastro e para os detalhes: cada modal tem o seu
+// fundo (.modal-fundo), o seu aparelho (.pokedex) e a sua capa (.pokedex-capa).
+function criarAnimacaoPokedex(fundo, aparelho, aoFechar) {
+    const capa = aparelho.querySelector(".pokedex-capa");
+    let timer;
 
-// A capa (Pokédex fechada) cobre a metade esquerda + a dobradiça e gira na borda
-// da tampa direita. As medidas vêm do layout atual, então valem em qualquer largura.
-function posicionarCapa() {
-    const esq = formCadastro.querySelector(".pokedex-esq");
-    const dir = formCadastro.querySelector(".pokedex-dir");
-    const vertical = getComputedStyle(formCadastro).flexDirection === "column";
-    const largura = vertical ? esq.offsetWidth : dir.offsetLeft - esq.offsetLeft;
-    const altura = vertical ? dir.offsetTop - esq.offsetTop : esq.offsetHeight;
-    Object.assign(capaPokedex.style, {
-        left: `${esq.offsetLeft}px`,
-        top: `${esq.offsetTop}px`,
-        width: `${largura}px`,
-        height: `${altura}px`
-    });
-    // Fechada, a Pokédex fica centralizada (no modo empilhado ela já começa no topo)
-    const deslizeX = vertical ? 0 : formCadastro.offsetWidth / 2 - (esq.offsetLeft + largura / 2);
-    formCadastro.style.setProperty("--deslize-x", `${Math.round(deslizeX)}px`);
-    formCadastro.style.setProperty("--deslize-y", "0px");
-}
-
-function finalizarAnimacaoModal() {
-    clearTimeout(timerAnimacaoModal);
-    modal.removeEventListener("animationend", aoTerminarAnimacaoModal);
-    if (modal.classList.contains("fechando")) {
-        modal.classList.remove("fechando");
-        modal.hidden = true;
-        document.body.classList.remove("sem-rolagem");
-        document.getElementById("botao-cadastrar").focus();
+    // A capa (Pokédex fechada) cobre a metade esquerda + a dobradiça e gira na borda
+    // da tampa direita. As medidas vêm do layout atual, então valem em qualquer largura.
+    function posicionarCapa() {
+        const esq = aparelho.querySelector(".pokedex-esq");
+        const dir = aparelho.querySelector(".pokedex-dir");
+        const vertical = getComputedStyle(aparelho).flexDirection === "column";
+        const largura = vertical ? esq.offsetWidth : dir.offsetLeft - esq.offsetLeft;
+        const altura = dir.offsetTop - esq.offsetTop;
+        // Lado a lado, a capa vai do topo ao fim do aparelho (bottom: 0): se o conteúdo
+        // crescer durante a animação (ex.: botões de forma chegando), ela acompanha.
+        Object.assign(capa.style, {
+            left: `${esq.offsetLeft}px`,
+            top: `${esq.offsetTop}px`,
+            width: `${largura}px`,
+            height: vertical ? `${altura}px` : "",
+            bottom: vertical ? "" : "0px"
+        });
+        // Fechada, a Pokédex fica centralizada (no modo empilhado ela já começa no topo)
+        const deslizeX = vertical ? 0 : aparelho.offsetWidth / 2 - (esq.offsetLeft + largura / 2);
+        aparelho.style.setProperty("--deslize-x", `${Math.round(deslizeX)}px`);
+        aparelho.style.setProperty("--deslize-y", "0px");
     }
-    modal.classList.remove("abrindo");
+
+    function finalizar() {
+        clearTimeout(timer);
+        fundo.removeEventListener("animationend", aoTerminar);
+        if (fundo.classList.contains("fechando")) {
+            fundo.classList.remove("fechando");
+            fundo.hidden = true;
+            document.body.classList.remove("sem-rolagem");
+            aoFechar();
+        }
+        fundo.classList.remove("abrindo");
+    }
+
+    function aoTerminar(evento) {
+        if (evento.target !== fundo && !fundo.contains(evento.target)) return;
+        const fim = fundo.classList.contains("fechando") ? "fundo-sair" : "abrir-tampa";
+        if (evento.animationName.startsWith(fim)) finalizar();
+    }
+
+    return function animar(classe, tempo) {
+        clearTimeout(timer);
+        fundo.removeEventListener("animationend", aoTerminar);
+        fundo.classList.remove("abrindo", "fechando");
+        void fundo.offsetWidth; // reinicia a animação mesmo se a classe for repetida
+        fundo.classList.add(classe);
+        posicionarCapa(); // medido já com a classe aplicada (layout final da animação)
+        fundo.addEventListener("animationend", aoTerminar);
+        timer = setTimeout(finalizar, tempo + 150);
+    };
 }
 
-function aoTerminarAnimacaoModal(evento) {
-    const fim = modal.classList.contains("fechando") ? "fundo-sair" : "abrir-tampa";
-    if (evento.animationName.startsWith(fim)) finalizarAnimacaoModal();
-}
-
-function animarModal(classe, tempo) {
-    clearTimeout(timerAnimacaoModal);
-    modal.removeEventListener("animationend", aoTerminarAnimacaoModal);
-    modal.classList.remove("abrindo", "fechando");
-    void modal.offsetWidth; // reinicia a animação mesmo se a classe for repetida
-    modal.classList.add(classe);
-    posicionarCapa(); // medido já com a classe aplicada (layout final da animação)
-    modal.addEventListener("animationend", aoTerminarAnimacaoModal);
-    timerAnimacaoModal = setTimeout(finalizarAnimacaoModal, tempo + 150);
-}
+// Ao fechar o cadastro, o foco volta para o botão de cadastro (ou para o card, se veio dos detalhes)
+let focoAposCadastro = null;
+const animarModal = criarAnimacaoPokedex(modal, formCadastro, () => {
+    const destino = focoAposCadastro && document.contains(focoAposCadastro)
+        ? focoAposCadastro
+        : document.getElementById("botao-cadastrar");
+    focoAposCadastro = null;
+    destino.focus();
+});
 
 // Garante que o valor salvo apareça no <select>, mesmo que não esteja nas opções fixas
 function selecionarValor(select, valor) {
@@ -818,7 +965,7 @@ function preencherFormulario(pokemon) {
     selecionarValor(cadTipo2, pokemon.tipo2 || "");
     selecionarValor(cadGeracao, pokemon.geracao);
     selecionarValor(cadRegiao, pokemon.regiao);
-    definirShiny(Boolean(pokemon.shiny));
+    cadDescricao.value = pokemon.descricao || "";
 
     // Foto salva pelo número (arte oficial): mantém a opção marcada
     if (pokemon.foto.includes("/official-artwork/")) {
@@ -836,8 +983,6 @@ function abrirModal(pokemon = null) {
     pokemonEditando = pokemon;
     cadRegiao.value = REGIOES[1];
     formErro.hidden = true;
-    definirShiny(false);
-    telaPrevia.classList.remove("estouro");
     clearTimeout(timerNumero);
     buscaNumero++;
     marcarNumero("");
@@ -859,6 +1004,330 @@ function fecharModal() {
     buscaNumero++;
     animarModal("fechando", TEMPO_FECHAR);
 }
+
+// ---------- Modal de detalhes ----------
+// Mostra os atributos salvos e permite ver, só na tela, o sprite shiny e as formas
+// Mega / Gigantamax que a PokéAPI informar (buscar_informacoes do jogo.py).
+const modalDetalhes = document.getElementById("modal-detalhes");
+const pokedexDetalhes = document.getElementById("pokedex-detalhes");
+const detalhesTopo = document.getElementById("detalhes-topo");
+const detalhesTela = document.getElementById("detalhes-tela");
+const detalhesSprite = document.getElementById("detalhes-sprite");
+const detalhesStatus = document.getElementById("detalhes-status");
+const detalhesNome = document.getElementById("detalhes-nome");
+const detalhesForma = document.getElementById("detalhes-forma");
+const detalhesSeloShiny = document.getElementById("detalhes-shiny");
+const detalhesBotaoShiny = document.getElementById("detalhes-botao-shiny");
+const detalhesShinyEstado = document.getElementById("detalhes-shiny-estado");
+const detalhesFormas = document.getElementById("detalhes-formas");
+const formasBotoes = document.getElementById("formas-botoes");
+const formasStatus = document.getElementById("formas-status");
+const detDescricao = document.getElementById("det-descricao");
+
+const ROTULOS_FORMAS = { mega: "Mega", megax: "Mega X", megay: "Mega Y", gmax: "Gigantamax" };
+
+let pokemonDetalhes = null;
+let formasDetalhes = [];
+let formaAtual = null;      // null = forma normal
+let shinyDetalhes = false;
+let buscaDetalhes = 0;
+let focoAposDetalhes = null;
+let aposFecharDetalhes = null;
+
+const animarDetalhes = criarAnimacaoPokedex(modalDetalhes, pokedexDetalhes, () => {
+    const proximo = aposFecharDetalhes;
+    aposFecharDetalhes = null;
+    if (proximo) proximo();
+    else if (focoAposDetalhes && document.contains(focoAposDetalhes)) focoAposDetalhes.focus();
+});
+
+// "charizard-megax" -> "Mega X" (só o texto do botão)
+function rotuloForma(forma) {
+    return ROTULOS_FORMAS[forma.nome.split("-").pop()] || forma.nome;
+}
+
+// ----- Transformação (Mega Evolução / Gigantamax) -----
+// 1) "transformando": energia se concentra e o sprite atual vira uma silhueta brilhante;
+// 2) "revelando": clarão, as partículas se espalham e o novo sprite surge do brilho.
+// Cada troca recebe um número (trocaSprite); trocas antigas são ignoradas, então
+// cliques rápidos entre as formas nunca misturam sprites nem deixam efeitos presos.
+const DURACAO_CARGA = 750;   // ms (deve acompanhar o CSS da fase "transformando")
+const DURACAO_REVELAR = 850; // ms (fase "revelando")
+const TOTAL_PARTICULAS = 16;
+const particulasTransformacao = document.getElementById("transformacao-particulas");
+let trocaSprite = 0;
+
+function esperar(ms) {
+    return new Promise((resolver) => setTimeout(resolver, Math.max(0, ms)));
+}
+
+// Pré-carrega a primeira imagem que existir (GIF animado e, se faltar, o PNG estático).
+// URLs que já falharam (ex.: Gigantamax sem GIF) não são pedidas de novo.
+const urlsIndisponiveis = new Set();
+
+function carregarImagem(urls) {
+    return new Promise((resolver) => {
+        const tentar = (indice) => {
+            if (indice >= urls.length) return resolver(null);
+            if (!urls[indice] || urlsIndisponiveis.has(urls[indice])) return tentar(indice + 1);
+            const imagem = new Image();
+            imagem.onload = () => resolver(urls[indice]);
+            imagem.onerror = () => {
+                urlsIndisponiveis.add(urls[indice]);
+                tentar(indice + 1);
+            };
+            imagem.src = urls[indice];
+        };
+        tentar(0);
+    });
+}
+
+// Os efeitos (transformação e brilho do Shiny) nascem no centro real do sprite
+function centralizarEfeito() {
+    const alvo = detalhesSprite.hidden ? detalhesStatus : detalhesSprite;
+    const centro = alvo.offsetTop + alvo.offsetHeight / 2;
+    detalhesTela.style.setProperty("--centro-efeito", `${Math.round(centro)}px`);
+}
+
+function limparTransformacao() {
+    detalhesTela.classList.remove("transformando", "revelando", "energia-mega", "energia-gmax");
+    particulasTransformacao.innerHTML = "";
+}
+
+function criarParticulas() {
+    for (let i = 0; i < TOTAL_PARTICULAS; i++) {
+        const angulo = (i / TOTAL_PARTICULAS) * 2 * Math.PI + Math.random() * 0.4;
+        const distancia = 80 + Math.random() * 60;
+        const particula = document.createElement("i");
+        particula.style.setProperty("--x", `${Math.round(Math.cos(angulo) * distancia)}px`);
+        particula.style.setProperty("--y", `${Math.round(Math.sin(angulo) * distancia)}px`);
+        particula.style.setProperty("--atraso", `${Math.round(Math.random() * 250)}ms`);
+        particula.style.setProperty("--tamanho", `${4 + Math.round(Math.random() * 5)}px`);
+        particulasTransformacao.appendChild(particula);
+    }
+}
+
+// Tipos exibidos: os da forma selecionada (temporário) ou os do cadastro
+function mostrarTiposDetalhes() {
+    const tiposForma = formaAtual && formaAtual.tipos && formaAtual.tipos.length ? formaAtual.tipos : null;
+    const [tipo1, tipo2] = tiposForma || [pokemonDetalhes.tipo1, pokemonDetalhes.tipo2];
+    let tipos = criarTipo(tipo1);
+    if (tipo2) tipos += criarTipo(tipo2);
+    document.getElementById("detalhes-tipos").innerHTML = tipos;
+    document.getElementById("det-tipo1").textContent = tipo1;
+    document.getElementById("det-tipo2").textContent = tipo2 || "Nenhum";
+    for (const id of ["det-tipo1", "det-tipo2"]) {
+        document.getElementById(id).classList.toggle("tipo-da-forma", Boolean(tiposForma));
+    }
+}
+
+// Fundo brilhante da tela e selo "Shiny" (na animação Shiny, aplicados no auge do brilho)
+function aplicarVisualShiny() {
+    detalhesSeloShiny.hidden = !shinyDetalhes;
+    detalhesTela.classList.toggle("shiny", shinyDetalhes);
+}
+
+function atualizarInfoForma(adiarShiny = false) {
+    detalhesNome.textContent = pokemonDetalhes.nome;
+    detalhesForma.hidden = !formaAtual;
+    detalhesForma.textContent = formaAtual ? rotuloForma(formaAtual) : "";
+    detalhesBotaoShiny.setAttribute("aria-pressed", String(shinyDetalhes));
+    detalhesShinyEstado.textContent = shinyDetalhes ? "ON" : "OFF";
+    if (!adiarShiny) aplicarVisualShiny();
+    for (const botao of formasBotoes.children) {
+        botao.setAttribute("aria-pressed", String(botao.dataset.forma === (formaAtual ? formaAtual.nome : "")));
+    }
+    mostrarTiposDetalhes();
+}
+
+function exibirSpriteDetalhes(url) {
+    detalhesSprite.alt = `${pokemonDetalhes.nome}${formaAtual ? " " + rotuloForma(formaAtual) : ""}${shinyDetalhes ? " shiny" : ""}`;
+    detalhesSprite.src = url; // já pré-carregada: aparece sem piscar
+    detalhesSprite.hidden = false;
+    detalhesStatus.hidden = true;
+    definirEstado("ok", detalhesTopo);
+}
+
+function mostrarSpriteIndisponivel() {
+    detalhesSprite.hidden = true;
+    detalhesStatus.hidden = false;
+    detalhesStatus.textContent = "Sprite indisponível para esta versão.";
+    definirEstado("erro", detalhesTopo);
+}
+
+// efeitoShiny: anima a troca normal <-> Shiny (vale para a forma atual: Mega, Gigantamax, regional)
+async function mostrarSpriteDetalhes({ transformar = false, ocultar = false, efeitoShiny = false } = {}) {
+    const id = ++trocaSprite;
+    const origem = formaAtual || pokemonDetalhes;
+    const animado = shinyDetalhes ? origem.foto_shiny : origem.foto;
+    const estatico = shinyDetalhes ? origem.foto_shiny_estatica : origem.foto_estatica;
+    const animarTrocaShiny = efeitoShiny && !transformar && !detalhesSprite.hidden;
+
+    cancelarShiny(detalhesTela); // uma troca nova interrompe a animação Shiny anterior
+    atualizarInfoForma(animarTrocaShiny);
+    limparTransformacao();
+    if (ocultar) {
+        detalhesSprite.hidden = true;
+        detalhesSprite.removeAttribute("src");
+    }
+    detalhesStatus.hidden = !detalhesSprite.hidden; // o sprite anterior fica até o novo carregar
+    detalhesStatus.textContent = "Carregando imagem...";
+    definirEstado("buscando", detalhesTopo);
+
+    if (transformar) {
+        centralizarEfeito();
+        void detalhesTela.offsetWidth; // reinicia as animações mesmo em cliques seguidos
+        detalhesTela.classList.add("transformando",
+            formaAtual.nome.endsWith("-gmax") ? "energia-gmax" : "energia-mega");
+        criarParticulas();
+    }
+
+    const inicio = performance.now();
+    const carregando = carregarImagem([animado, estatico]);
+
+    // Shiny: a animação começa na hora e o sprite troca no auge do brilho
+    if (animarTrocaShiny) {
+        const ativar = shinyDetalhes;
+        centralizarEfeito();
+        await animarShiny(detalhesTela, detalhesSprite, ativar, carregando, (url) => {
+            if (id !== trocaSprite || modalDetalhes.hidden) return;
+            aplicarVisualShiny();
+            if (!url) {
+                mostrarSpriteIndisponivel();
+                return;
+            }
+            exibirSpriteDetalhes(url);
+            // "Estouro" de brilhos já existente, agora no auge da transformação
+            detalhesTela.classList.remove("estouro");
+            void detalhesTela.offsetWidth;
+            if (ativar) detalhesTela.classList.add("estouro");
+        });
+        return;
+    }
+
+    const url = await carregando;
+    if (id !== trocaSprite || modalDetalhes.hidden) return;
+
+    if (transformar) {
+        await esperar(DURACAO_CARGA - (performance.now() - inicio));
+        if (id !== trocaSprite || modalDetalhes.hidden) return;
+    }
+
+    if (!url) {
+        limparTransformacao();
+        aplicarVisualShiny();
+        mostrarSpriteIndisponivel();
+        return;
+    }
+
+    exibirSpriteDetalhes(url);
+
+    if (transformar) {
+        detalhesTela.classList.add("revelando");
+        await esperar(DURACAO_REVELAR);
+        if (id === trocaSprite) limparTransformacao();
+    }
+}
+
+function renderizarFormas() {
+    formasBotoes.innerHTML = "";
+    // O seletor só aparece quando há Mega Evolução ou Gigantamax
+    detalhesFormas.hidden = formasDetalhes.length === 0;
+    if (!formasDetalhes.length) return;
+
+    for (const forma of [null, ...formasDetalhes]) {
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.className = "forma-botao";
+        botao.dataset.forma = forma ? forma.nome : "";
+        botao.textContent = forma ? rotuloForma(forma) : "Normal";
+        botao.setAttribute("aria-pressed", String(forma === formaAtual));
+        botao.addEventListener("click", () => {
+            if (formaAtual === forma) return;
+            formaAtual = forma;
+            // Mega / Gigantamax ganham a animação de transformação; "Normal" só troca o sprite
+            mostrarSpriteDetalhes({ transformar: forma !== null });
+        });
+        formasBotoes.appendChild(botao);
+    }
+}
+
+async function carregarDetalhes(pokemon) {
+    const id = ++buscaDetalhes;
+    formasStatus.textContent = "Buscando Mega Evoluções e Gigantamax...";
+    try {
+        const url = `/api/pokemons/${pokemon.numero_pokedex}/detalhes?${parametrosVariacao(pokemon)}`;
+        const resposta = await fetch(url);
+        const dados = await resposta.json();
+        if (id !== buscaDetalhes || modalDetalhes.hidden) return;
+        if (!resposta.ok) {
+            formasStatus.textContent = dados.erro;
+            return;
+        }
+        detDescricao.textContent = dados.descricao;
+        formasDetalhes = dados.formas;
+        formasStatus.textContent = dados.formas_disponiveis
+            ? ""
+            : "Não foi possível consultar as formas na PokéAPI.";
+        renderizarFormas();
+    } catch {
+        if (id === buscaDetalhes) formasStatus.textContent = "Não foi possível conectar ao servidor.";
+    }
+}
+
+function abrirDetalhes(pokemon, card) {
+    pokemonDetalhes = pokemon;
+    focoAposDetalhes = card;
+    formasDetalhes = [];
+    formaAtual = null;
+    shinyDetalhes = cardsShiny.has(chavePokemon(pokemon)); // começa como o card está
+    renderizarFormas();
+    detalhesTela.classList.remove("estouro");
+
+    document.getElementById("detalhes-numero").textContent = formatarNumero(pokemon.numero_pokedex);
+    document.getElementById("det-nome").textContent = pokemon.nome;
+    document.getElementById("det-numero").textContent = formatarNumero(pokemon.numero_pokedex);
+    document.getElementById("det-geracao").textContent = `Geração ${pokemon.geracao}`;
+    document.getElementById("det-regiao").textContent = pokemon.regiao;
+    document.getElementById("det-estagio").textContent = pokemon.estagio_evolucao;
+    document.getElementById("det-favorito").textContent = pokemon.favorito ? "Sim ★" : "Não";
+    detDescricao.textContent = pokemon.descricao;
+
+    modalDetalhes.hidden = false;
+    mostrarSpriteDetalhes({ ocultar: true });
+    document.body.classList.add("sem-rolagem");
+    animarDetalhes("abrindo", TEMPO_ABRIR);
+    document.getElementById("detalhes-fechar").focus({ preventScroll: true });
+    carregarDetalhes(pokemon);
+}
+
+function fecharDetalhes(depois = null) {
+    if (modalDetalhes.hidden || modalDetalhes.classList.contains("fechando")) return;
+    buscaDetalhes++;
+    trocaSprite++; // cancela qualquer transformação em andamento
+    limparTransformacao();
+    cancelarShiny(detalhesTela);
+    aposFecharDetalhes = depois;
+    animarDetalhes("fechando", TEMPO_FECHAR);
+}
+
+detalhesBotaoShiny.addEventListener("click", () => {
+    shinyDetalhes = !shinyDetalhes;
+    mostrarSpriteDetalhes({ efeitoShiny: true });
+});
+
+document.getElementById("detalhes-fechar").addEventListener("click", () => fecharDetalhes());
+document.getElementById("detalhes-cancelar").addEventListener("click", () => fecharDetalhes());
+document.getElementById("detalhes-editar").addEventListener("click", () => {
+    const pokemon = pokemonDetalhes;
+    fecharDetalhes(() => {
+        focoAposCadastro = focoAposDetalhes;
+        abrirModal(pokemon);
+    });
+});
+modalDetalhes.addEventListener("click", (evento) => {
+    if (evento.target === modalDetalhes) fecharDetalhes();
+});
 
 // ---------- Inicialização ----------
 const opcoesTipos = TIPOS.map((tipo) => [tipo, tipo]);
@@ -920,7 +1389,9 @@ modal.addEventListener("click", (evento) => {
     if (evento.target === modal) fecharModal();
 });
 document.addEventListener("keydown", (evento) => {
-    if (evento.key === "Escape" && !modal.hidden) fecharModal();
+    if (evento.key !== "Escape") return;
+    if (!modal.hidden) fecharModal();
+    else if (!modalDetalhes.hidden) fecharDetalhes();
 });
 
 carregarPokemons();

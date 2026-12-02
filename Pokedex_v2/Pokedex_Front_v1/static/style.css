@@ -1086,7 +1086,8 @@ button {
 .led-amarelo  { background: #ffd733; }
 .led-verde    { background: #4bd34b; }
 
-#modal-titulo {
+#modal-titulo,
+#detalhes-titulo {
     margin-left: auto;
     color: #fff;
     font-size: 1.05rem;
@@ -1335,7 +1336,7 @@ button {
     display: none;
 }
 
-/* Selo nos cards da lista */
+/* Botão shiny nos cards da lista (só troca o sprite exibido) */
 .card-shiny {
     position: absolute;
     left: 10px;
@@ -1344,10 +1345,41 @@ button {
     height: 34px;
     display: grid;
     place-items: center;
+    border: none;
     border-radius: 10px;
     background: #fff;
+    color: #c4c4c4;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    transition: color 0.2s, box-shadow 0.2s, transform 0.12s;
+}
+
+.card-shiny:hover {
+    color: #f7a1b0;
+}
+
+.card-shiny:active {
+    transform: scale(0.92);
+}
+
+.card-shiny:focus-visible {
+    outline: 3px solid #ffcb05;
+    outline-offset: 2px;
+}
+
+.card-shiny[aria-pressed="true"] {
     color: #f43f5e;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15), 0 0 12px rgba(244, 63, 94, 0.35);
+}
+
+/* O card abre os detalhes */
+.card {
+    cursor: pointer;
+    border-radius: 5px;
+}
+
+.card:focus-visible {
+    outline: 3px solid #30a7d7;
+    outline-offset: 4px;
 }
 
 .card-e-shiny .card-imagem {
@@ -1853,10 +1885,34 @@ body.sem-rolagem {
     font-weight: 600;
 }
 
-.tela-verde .campo input::placeholder {
+.tela-verde .campo textarea {
+    min-height: 76px;
+    padding: 8px 10px;
+    border: 2px solid #0b3d0b;
+    border-radius: 4px;
+    background: rgba(220, 255, 220, 0.85);
+    color: #0b3d0b;
+    font: 600 0.9rem Consolas, "Courier New", monospace;
+    line-height: 1.35;
+    resize: vertical;
+    outline: none;
+}
+
+.tela-verde .campo input::placeholder,
+.tela-verde .campo textarea::placeholder {
     color: #4f8a4f;
 }
 
+.campo-info {
+    color: #0b3d0b;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.campo-info:empty {
+    display: none;
+}
+
+.tela-verde .campo textarea:focus,
 .tela-verde .campo input:focus,
 .tela-verde .campo select:focus {
     border-color: #0b3d0b;
@@ -1885,6 +1941,362 @@ body.sem-rolagem {
 
 .campo-largo {
     grid-column: 1 / -1;
+}
+
+/* ---------- Tela verde dos detalhes ---------- */
+.detalhes-formas {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+.detalhes-formas[hidden] {
+    display: none;
+}
+
+.detalhes-rotulo,
+.detalhes-lista dt {
+    color: #0b3d0b;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.formas-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.forma-botao {
+    min-height: 34px;
+    padding: 0 14px;
+    border: 2px solid #0b3d0b;
+    border-radius: 4px;
+    background: rgba(220, 255, 220, 0.85);
+    color: #0b3d0b;
+    font-family: Consolas, "Courier New", monospace;
+    font-weight: 700;
+    box-shadow: 0 2px 0 #0b3d0b;
+    transition: background 0.15s, color 0.15s, transform 0.12s;
+}
+.forma-botao:hover {
+    background: #fff;
+}
+.forma-botao:active {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 #0b3d0b;
+}
+.forma-botao:focus-visible {
+    outline: 3px solid #ffcb05;
+    outline-offset: 2px;
+}
+.forma-botao[aria-pressed="true"] {
+    background: #0b3d0b;
+    color: #dcffdc;
+}
+
+.detalhes-aviso {
+    margin-bottom: 12px;
+    color: #0b3d0b;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.detalhes-aviso:empty {
+    display: none;
+}
+
+.detalhes-lista {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.detalhes-lista > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.detalhes-lista dd {
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 2px solid #0b3d0b;
+    border-radius: 4px;
+    background: rgba(220, 255, 220, 0.85);
+    color: #0b3d0b;
+    font-family: Consolas, "Courier New", monospace;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.detalhes-descricao {
+    line-height: 1.4;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+/* Selo da forma (Mega / Gigantamax) na tela dos detalhes */
+.selo-forma {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #6d28d9, #db2777);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    box-shadow: 0 2px 6px rgba(109, 40, 217, 0.35);
+}
+.selo-forma[hidden] {
+    display: none;
+}
+
+#detalhes-status[hidden] {
+    display: none;
+}
+
+/* Tipos exibidos temporariamente pela forma selecionada */
+.detalhes-lista dd.tipo-da-forma {
+    border-style: dashed;
+}
+
+/* ---------- Transformação: Mega Evolução / Gigantamax ----------
+   O script.js coloca "transformando" (energia se concentra, ~0.75s) e depois
+   "revelando" (clarão e novo sprite, ~0.85s). Sem modelos 3D: só o sprite em pixel art. */
+#detalhes-tela img {
+    position: relative;
+    z-index: 1;
+    animation: none; /* a troca de sprite é animada pela transformação */
+}
+
+/* Centraliza o sprite (ou o aviso de carregamento) no espaço acima das informações,
+   mesmo quando a tela estica por causa dos botões de forma */
+#detalhes-tela img,
+#detalhes-tela #detalhes-status {
+    margin-top: auto;
+}
+
+/* O brilho do Shiny acompanha o centro do sprite */
+#detalhes-tela.estouro::after {
+    top: var(--centro-efeito, 38%);
+}
+
+/* A tela isola as camadas do efeito: assim nada dela passa por cima da capa
+   (Pokédex fechada) durante a abertura e o fechamento */
+#detalhes-tela {
+    isolation: isolate;
+}
+
+#detalhes-tela .previa-info {
+    position: relative;
+    z-index: 4;
+}
+
+/* Com descrição longa, a tela verde rola por dentro em vez de a Pokédex
+   passar da altura da janela (layout lado a lado) */
+@media (min-width: 821px) {
+    #modal-detalhes .tela-verde {
+        max-height: calc(94vh - 190px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #0b3d0b transparent;
+    }
+}
+
+.energia-mega {
+    --energia: #a855f7;
+    --energia-2: #38bdf8;
+}
+
+.energia-gmax {
+    --energia: #ff1f4b;
+    --energia-2: #ff8fab;
+}
+
+.transformacao,
+.transformacao > span {
+    position: absolute;
+    pointer-events: none;
+}
+
+.transformacao {
+    inset: 0;
+}
+
+/* Centro do efeito: mesma altura do sprite na tela (--centro-efeito vem do script.js) */
+.energia-aura,
+.energia-anel,
+.energia-clarao,
+.transformacao-particulas {
+    left: 50%;
+    top: var(--centro-efeito, 38%);
+    opacity: 0;
+}
+
+.energia-aura {
+    width: 210px;
+    height: 210px;
+    margin: -105px 0 0 -105px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--energia-2) 0%, var(--energia) 35%, transparent 68%);
+}
+
+.energia-anel {
+    width: 170px;
+    height: 170px;
+    margin: -85px 0 0 -85px;
+    border-radius: 50%;
+    border: 3px solid var(--energia);
+    box-shadow: 0 0 14px var(--energia), inset 0 0 14px var(--energia-2);
+}
+
+.transformacao-particulas {
+    width: 0;
+    height: 0;
+    z-index: 2;
+}
+
+.transformacao-particulas i {
+    position: absolute;
+    left: calc(var(--tamanho) / -2);
+    top: calc(var(--tamanho) / -2);
+    width: var(--tamanho);
+    height: var(--tamanho);
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px 2px var(--energia), 0 0 12px var(--energia-2);
+    opacity: 0;
+}
+
+.energia-clarao {
+    width: 60px;
+    height: 60px;
+    margin: -30px 0 0 -30px;
+    border-radius: 50%;
+    z-index: 3;
+    background: radial-gradient(circle, #fff 0%, rgba(255, 255, 255, 0.9) 35%, var(--energia-2) 60%, transparent 72%);
+}
+
+/* Fase 1: energia se concentra no Pokémon */
+.tela-branca.transformando {
+    box-shadow: inset 0 0 30px color-mix(in srgb, var(--energia) 45%, transparent);
+}
+
+.transformando .transformacao-particulas { opacity: 1; }
+
+.transformando .energia-aura {
+    animation: aura-carregar 0.75s ease-in both;
+}
+
+.transformando .energia-anel {
+    animation: anel-convergir 0.5s ease-in infinite;
+}
+
+.transformando .energia-anel + .energia-anel {
+    animation-delay: 0.25s;
+}
+
+.transformando .transformacao-particulas i {
+    animation: particula-convergir 0.55s var(--atraso) ease-in both;
+}
+
+#detalhes-tela.transformando:not(.revelando) img {
+    animation: silhueta-carregar 0.75s ease-in both;
+}
+
+/* Fase 2: clarão, partículas se espalham e o novo sprite surge do brilho */
+.revelando .energia-anel,
+.revelando .energia-aura {
+    animation: energia-dissipar 0.6s ease-out both;
+}
+
+.revelando .energia-clarao {
+    animation: clarao 0.6s ease-out both;
+}
+
+.revelando .transformacao-particulas i {
+    animation: particula-explodir 0.8s ease-out both;
+}
+
+#detalhes-tela.revelando img {
+    animation: revelar-forma 0.85s ease-out both;
+}
+
+@keyframes aura-carregar {
+    from { opacity: 0; transform: scale(0.3); }
+    to { opacity: 0.75; transform: scale(1); }
+}
+
+@keyframes anel-convergir {
+    from { opacity: 0; transform: scale(1.9); }
+    40% { opacity: 1; }
+    to { opacity: 0; transform: scale(0.35); }
+}
+
+@keyframes particula-convergir {
+    from { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.6); }
+    30% { opacity: 1; }
+    to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+@keyframes particula-explodir {
+    from { opacity: 1; transform: translate(0, 0) scale(1.2); }
+    to { opacity: 0; transform: translate(calc(var(--x) * 1.6), calc(var(--y) * 1.6)) scale(0.4); }
+}
+
+@keyframes silhueta-carregar {
+    0% { filter: none; transform: scale(1); }
+    50% { transform: scale(1.04) translateX(-1px); }
+    60% { transform: scale(1.05) translateX(2px); }
+    70% { transform: scale(1.06) translateX(-2px); }
+    80% { transform: scale(1.07) translateX(2px); }
+    90% { transform: scale(1.08) translateX(-1px); }
+    100% {
+        filter: brightness(0) invert(1) drop-shadow(0 0 10px var(--energia));
+        transform: scale(1.08);
+    }
+}
+
+@keyframes revelar-forma {
+    0% {
+        opacity: 0.6;
+        filter: brightness(0) invert(1) drop-shadow(0 0 14px var(--energia));
+        transform: scale(1.22);
+    }
+    45% {
+        opacity: 1;
+        filter: brightness(0) invert(1) drop-shadow(0 0 10px var(--energia-2));
+    }
+    100% {
+        opacity: 1;
+        filter: drop-shadow(0 0 0 transparent);
+        transform: scale(1);
+    }
+}
+
+@keyframes clarao {
+    from { opacity: 1; transform: scale(0.3); }
+    to { opacity: 0; transform: scale(7); }
+}
+
+@keyframes energia-dissipar {
+    from { opacity: 0.8; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.6); }
+}
+
+/* Movimento reduzido: mantém só o brilho e a troca suave, sem tremor nem partículas */
+@media (prefers-reduced-motion: reduce) {
+    .transformando .energia-anel,
+    .transformando .transformacao-particulas i,
+    .revelando .transformacao-particulas i {
+        animation: none;
+    }
+    @keyframes silhueta-carregar {
+        to { filter: brightness(0) invert(1) drop-shadow(0 0 10px var(--energia)); }
+    }
 }
 
 .form-dica {
@@ -2075,7 +2487,130 @@ body.sem-rolagem {
         margin-right: 0;
     }
 
-    .form-grade {
+    .form-grade,
+    .detalhes-lista {
         grid-template-columns: 1fr;
+    }
+}
+
+/* ---------- Transformação Shiny (card e detalhes) ----------
+   O script.js coloca "shiny-ativando" ou "shiny-desativando" no palco (.card-imagem ou
+   a tela dos detalhes) por ~800ms e cria a camada .efeito-shiny com estrelas e faíscas.
+   A camada é absoluta e recortada no palco: nada desloca o layout. */
+.efeito-shiny {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+}
+
+/* Centro do efeito: meio do card; nos detalhes, o centro real do sprite */
+.efeito-shiny > * {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    opacity: 0;
+}
+#detalhes-tela .efeito-shiny > * {
+    top: var(--centro-efeito, 38%);
+}
+
+/* Brilho suave dourado atrás das estrelas */
+.aura-shiny {
+    width: 70%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 236, 150, 0.7) 35%, rgba(255, 214, 228, 0.35) 60%, transparent 72%);
+    animation: aura-shiny 0.8s ease-in-out both;
+}
+#detalhes-tela .aura-shiny {
+    width: 240px;
+}
+
+/* Estrelas de 4 pontas, como o brilho Shiny dos jogos.
+   O recorte fica no ::before; o brilho (filter) fica no elemento, então não é cortado. */
+.efeito-shiny .estrela {
+    width: var(--tamanho);
+    height: var(--tamanho);
+    margin: calc(var(--tamanho) / -2) 0 0 calc(var(--tamanho) / -2);
+    filter: drop-shadow(0 0 1px rgba(150, 80, 0, 0.85)) drop-shadow(0 0 4px rgba(255, 176, 0, 0.9));
+    animation: estrela-shiny 0.55s var(--atraso) ease-out both;
+}
+.efeito-shiny .estrela::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, #fffbe0 0 16%, #ffd23f 45%, #ff9f1c 100%);
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.efeito-shiny .estrela:nth-of-type(3n)::before {
+    background: radial-gradient(circle, #fff0f6 0 16%, #ff7eb6 50%, #f43f5e 100%);
+}
+.efeito-shiny .estrela:nth-of-type(4n)::before {
+    background: radial-gradient(circle, #eefaff 0 16%, #5cc8f5 50%, #1d8fe0 100%);
+}
+
+.efeito-shiny .faisca {
+    width: var(--tamanho);
+    height: var(--tamanho);
+    margin: calc(var(--tamanho) / -2) 0 0 calc(var(--tamanho) / -2);
+    border-radius: 50%;
+    background: #fff4b8;
+    box-shadow: 0 0 4px 1px rgba(255, 159, 28, 0.95), 0 0 8px 2px rgba(255, 210, 63, 0.7);
+    animation: faisca-shiny 0.5s calc(var(--atraso) + 0.15s) ease-out both;
+}
+
+/* Sprite: clareia até o auge (a troca acontece aí, aos ~300ms) e volta às cores.
+   Sem 0%/100%: o sprite parte e termina no próprio estilo (inclusive o brilho da tela shiny). */
+.shiny-ativando img,
+#detalhes-tela.shiny-ativando img {
+    animation: sprite-shiny-ativar 0.8s ease-in-out both;
+}
+.shiny-desativando img,
+#detalhes-tela.shiny-desativando img {
+    animation: sprite-shiny-desativar 0.8s ease-in-out both;
+}
+
+@keyframes sprite-shiny-ativar {
+    37% {
+        filter: brightness(1.9) saturate(0.5) drop-shadow(0 0 10px rgba(255, 226, 120, 0.95));
+        transform: scale(1.06);
+    }
+}
+
+@keyframes sprite-shiny-desativar {
+    37% {
+        opacity: 0.25;
+        filter: brightness(1.35) blur(1px);
+        transform: scale(0.97);
+    }
+}
+
+@keyframes aura-shiny {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+    37% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+}
+
+@keyframes estrela-shiny {
+    0% { opacity: 0; transform: translate(calc(var(--x) * 0.55), calc(var(--y) * 0.55)) scale(0) rotate(0deg); }
+    35% { opacity: 1; transform: translate(var(--x), var(--y)) scale(1.15) rotate(45deg); }
+    100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), calc(var(--y) * 1.15)) scale(0) rotate(120deg); }
+}
+
+@keyframes faisca-shiny {
+    0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+    25% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1); }
+}
+
+/* Movimento reduzido: mantém só o brilho e a troca suave, sem estrelas girando */
+@media (prefers-reduced-motion: reduce) {
+    .efeito-shiny .estrela,
+    .efeito-shiny .faisca {
+        animation: none;
     }
 }

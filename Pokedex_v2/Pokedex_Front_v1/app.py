@@ -1,5 +1,6 @@
 import sys
 from functools import lru_cache
+from inspect import signature
 from pathlib import Path
 
 import requests
@@ -18,8 +19,11 @@ for arquivo in ("jogo.py", "catalogo.py"):
 
 # Prioriza os módulos locais, mesmo ao executar de outra pasta.
 sys.path.insert(0, str(PASTA_CATALOGO))
-from jogo import Jogo, buscar_foto  # noqa: E402
+from jogo import Jogo, buscar_foto, buscar_informacoes, normalizar_nome  # noqa: E402
 from catalogo import Catalogo  # noqa: E402
+
+# Descrição usada pela classe Jogo quando nenhuma é informada.
+DESCRICAO_PADRAO = signature(Jogo).parameters["descricao"].default
 
 
 app = Flask(__name__)
@@ -36,12 +40,17 @@ def pokemon_para_dict(pokemon):
         "tipo1": pokemon.tipo1,
         "tipo2": pokemon.tipo2,
         "foto": pokemon.foto,
+        # Shiny é só visual: o sprite é montado na hora, sem ser salvo no CSV.
+        "foto_shiny": buscar_foto(pokemon.nome, True),
+        # PNG estático (gen5), usado pela página quando o GIF não existir
+        "foto_estatica": buscar_foto(pokemon.nome, False, False),
+        "foto_shiny_estatica": buscar_foto(pokemon.nome, True, False),
         "numero_pokedex": pokemon.numero_pokedex,
         "estagio_evolucao": pokemon.estagio_evolucao,
         "geracao": pokemon.geracao,
         "regiao": pokemon.regiao,
+        "descricao": pokemon.descricao,
         "favorito": pokemon in catalogo.favoritos,
-        "shiny": pokemon.shiny,
     }
 
 
@@ -54,6 +63,23 @@ def converter_inteiro(valor, campo):
 
 def salvar():
     catalogo.exportar_csv(CAMINHO_CSV)
+
+
+# Cada Pokémon é identificado pelo número + nome (o nome distingue as formas regionais).
+def buscar_pokemon(numero):
+    nome = request.args.get("nome", "")
+
+    if not nome.strip():
+        return None
+
+    return catalogo.buscar_por_numero(numero, nome)
+
+
+# Formas e tipos da PokéAPI, guardados em memória enquanto o servidor roda.
+# Sem tradução: a descrição exibida nos detalhes é a já salva no CSV.
+@lru_cache(maxsize=256)
+def informacoes_das_formas(nome):
+    return buscar_informacoes(nome, traduzir=False)
 
 
 # Página
@@ -74,7 +100,7 @@ def listar():
     resultado = list(catalogo.pokemons)
 
     if busca.isdigit():
-        # Todas as variações daquele número (normal, shiny e formas regionais)
+        # Todas as variações daquele número (formas regionais)
         resultado = catalogo.filtrar_por_numero(int(busca))
     elif busca:
         resultado = catalogo.filtrar_por_nome(busca)
@@ -97,6 +123,51 @@ def listar():
     return jsonify([pokemon_para_dict(p) for p in resultado])
 
 
+# Um Pokémon específico (número + nome), usado para avisar sobre duplicidade
+@app.route("/api/pokemons/<int:numero>", methods=["GET"])
+def obter(numero):
+    pokemon = buscar_pokemon(numero)
+
+    if pokemon is None:
+        return jsonify({"erro": "Pokémon não encontrado."}), 404
+
+    return jsonify(pokemon_para_dict(pokemon))
+
+
+# Detalhes: atributos + formas Mega / Gigantamax disponíveis na PokéAPI
+@app.route("/api/pokemons/<int:numero>/detalhes", methods=["GET"])
+def detalhes(numero):
+    pokemon = buscar_pokemon(numero)
+
+    if pokemon is None:
+        return jsonify({"erro": "Pokémon não encontrado."}), 404
+
+    dados = pokemon_para_dict(pokemon)
+
+    try:
+        informacoes = informacoes_das_formas(normalizar_nome(pokemon.nome))
+    except (requests.RequestException, KeyError, ValueError):
+        informacoes = None
+
+    dados["formas"] = []
+    dados["formas_disponiveis"] = informacoes is not None
+
+    if informacoes is not None:
+        for forma in informacoes["formas"]:
+            if normalizar_nome(forma) == normalizar_nome(pokemon.nome):
+                continue
+            dados["formas"].append({
+                "nome": forma,
+                "tipos": informacoes["tipos_formas"].get(forma, []),
+                "foto": buscar_foto(forma),
+                "foto_shiny": buscar_foto(forma, True),
+                "foto_estatica": buscar_foto(forma, False, False),
+                "foto_shiny_estatica": buscar_foto(forma, True, False),
+            })
+
+    return jsonify(dados)
+
+
 # Busca da imagem pelo nome
 @app.route("/api/sprite")
 def sprite():
@@ -105,24 +176,37 @@ def sprite():
     if not nome:
         return jsonify({"erro": "Informe o nome do Pokémon."}), 400
 
-    shiny = request.args.get("shiny") == "1"
+    return jsonify({"foto": buscar_foto(nome), "foto_estatica": buscar_foto(nome, False, False)})
 
-    return jsonify({"foto": buscar_foto(nome, shiny), "shiny": shiny})
+
+# Número nacional e descrição pelo nome (PokéAPI)
+@app.route("/api/informacoes")
+def informacoes():
+    nome = request.args.get("nome", "").strip()
+
+    if not nome:
+        return jsonify({"erro": "Informe o nome do Pokémon."}), 400
+
+    try:
+        return jsonify(buscar_informacoes(nome))
+    except requests.HTTPError:
+        return jsonify({"erro": "Pokémon não encontrado na PokéAPI. Confira a grafia do nome."}), 404
+    except requests.RequestException:
+        return jsonify({"erro": "Não foi possível consultar a PokéAPI."}), 503
+    except (KeyError, ValueError):
+        return jsonify({"erro": "Pokémon não encontrado na PokéAPI. Confira a grafia do nome."}), 404
+
 
 def montar_pokemon(dados, original=None):
     """Cria um Jogo a partir do JSON do formulário (as validações ficam na classe Jogo).
 
-    Na edição (original informado), a foto atual é mantida quando o nome e o shiny
-    não mudaram; caso contrário o sprite é buscado de novo, como no cadastro.
+    Na edição (original informado), a foto atual é mantida quando o nome
+    não mudou; caso contrário o sprite é buscado de novo, como no cadastro.
     """
     nome = dados.get("nome", "")
-    shiny = dados.get("shiny", False)
 
     if not isinstance(nome, str) or not nome.strip():
         raise ValueError("Informe o nome do Pokémon.")
-
-    if not isinstance(shiny, bool):
-        raise ValueError("O campo shiny deve ser verdadeiro ou falso.")
 
     numero_pokedex = converter_inteiro(
         dados.get("numero_pokedex"), "número da Pokédex"
@@ -137,17 +221,15 @@ def montar_pokemon(dados, original=None):
     )
 
     if dados.get("usar_numero") is True:
-        pasta = "official-artwork/shiny" if shiny else "official-artwork"
         foto = (
             "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/"
-            f"pokemon/other/{pasta}/{numero_pokedex}.png"
+            f"pokemon/other/official-artwork/{numero_pokedex}.png"
         )
     elif (original is not None
-          and Catalogo._normalizar(nome) == Catalogo._normalizar(original.nome)
-          and shiny == original.shiny):
+          and normalizar_nome(nome) == normalizar_nome(original.nome)):
         foto = original.foto
     else:
-        foto = buscar_foto(nome, shiny)
+        foto = buscar_foto(nome)
 
     return Jogo(
         nome,
@@ -158,7 +240,7 @@ def montar_pokemon(dados, original=None):
         numero_pokedex,
         estagio_evolucao,
         dados.get("regiao", ""),
-        shiny
+        dados.get("descricao") or DESCRICAO_PADRAO
     )
 
 
@@ -172,21 +254,17 @@ def cadastrar():
     except ValueError as erro:
         return jsonify({"erro": str(erro)}), 400
 
-    numero_pokedex = pokemon.numero_pokedex
     if not catalogo.adicionar_pokemon(pokemon):
-        return jsonify({"erro": f"Já existe um Pokémon com o número {numero_pokedex}."}), 409
+        return jsonify({"erro": f"{pokemon.nome} (Nº {pokemon.numero_pokedex}) já está cadastrado."}), 409
 
     salvar()
     return jsonify(pokemon_para_dict(pokemon)), 201
 
 
-# Edição (a variação original é identificada por número + região + shiny)
+# Edição (o Pokémon original é identificado por número + nome)
 @app.route("/api/pokemons/<int:numero>", methods=["PUT"])
 def editar(numero):
-    regiao = request.args.get("regiao", "")
-    shiny = request.args.get("shiny") == "true"
-
-    original = catalogo.buscar_por_numero(numero, regiao, shiny)
+    original = buscar_pokemon(numero)
 
     if original is None:
         return jsonify({"erro": "Pokémon não encontrado."}), 404
@@ -200,18 +278,16 @@ def editar(numero):
 
     # O Catalogo valida duplicidade e mantém o favorito na nova versão
     if not catalogo.atualizar_pokemon(original, novo):
-        return jsonify({"erro": "Já existe outro Pokémon cadastrado com esses dados."}), 409
+        return jsonify({"erro": "Já existe outro Pokémon cadastrado com esse número e nome."}), 409
 
     salvar()
     return jsonify(pokemon_para_dict(novo))
 
+
 # Remoção
 @app.route("/api/pokemons/<int:numero>", methods=["DELETE"])
 def remover(numero):
-    regiao = request.args.get("regiao", "")
-    shiny = request.args.get("shiny") == "true"
-
-    pokemon = catalogo.buscar_por_numero(numero, regiao, shiny)
+    pokemon = buscar_pokemon(numero)
 
     if pokemon is None or not catalogo.remover_pokemon(pokemon):
         return jsonify({"erro": "Pokémon não encontrado."}), 404
@@ -223,10 +299,7 @@ def remover(numero):
 # Favoritar / desfavoritar
 @app.route("/api/pokemons/<int:numero>/favorito", methods=["POST"])
 def alternar_favorito(numero):
-    regiao = request.args.get("regiao", "")
-    shiny = request.args.get("shiny") == "true"
-
-    pokemon = catalogo.buscar_por_numero(numero, regiao, shiny)
+    pokemon = buscar_pokemon(numero)
 
     if pokemon is None:
         return jsonify({"erro": "Pokémon não encontrado."}), 404

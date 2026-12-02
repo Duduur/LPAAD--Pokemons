@@ -1,31 +1,135 @@
 import requests
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 
-def buscar_foto(nome, shiny=False):
-    nome = nome.strip().lower()
+
+
+def normalizar_nome(nome):
+    nome = Jogo._validar_string(nome, "nome").lower()
+    nome = nome.replace("♀", "f").replace("♂", "m").replace("é", "e")
     regioes = ["alola", "galar", "hisui", "paldea"]
 
     for regiao in regioes:
         if nome.startswith(regiao + " "):
-            nome = nome[len(regiao) + 1:]
-            nome = "".join(c for c in nome if c.isalnum()) + "-" + regiao
-            break
+            return "".join(c for c in nome[len(regiao) + 1:] if c.isalnum()) + "-" + regiao
+        if nome.endswith("-" + regiao) or nome.endswith(" " + regiao):
+            return "".join(c for c in nome[:-(len(regiao) + 1)] if c.isalnum()) + "-" + regiao
 
-        if nome.endswith("-" + regiao):
-            nome = "".join(c for c in nome[:-(len(regiao) + 1)] if c.isalnum()) + "-" + regiao
-            break
+    if nome.startswith("mega "):
+        nome = nome[5:]
+        if nome.endswith(" x") or nome.endswith(" y"):
+            return nome[:-2].replace(" ", "") + "-mega" + nome[-1]
+        return nome.replace(" ", "") + "-mega"
+
+    if nome.startswith("gigantamax "):
+        return nome[11:].replace(" ", "") + "-gmax"
+
+    for forma in ["megax", "megay", "mega", "gmax"]:
+        if nome.endswith("-" + forma):
+            return "".join(c for c in nome[:-(len(forma) + 1)] if c.isalnum()) + "-" + forma
+
+    return "".join(c for c in nome if c.isalnum())
+
+
+def buscar_foto(nome, shiny=False, animado = True):
+    nome = normalizar_nome(nome)
+
+    # Prioriza o GIF animado; o PNG estático (gen5) é usado quando não houver GIF.
+    if animado:
+        pasta = "gen5ani"
+        extensao = "gif"
     else:
-        nome = "".join(c for c in nome if c.isalnum())
+        pasta = "gen5"
+        extensao = "png"
 
     if shiny:
-        pasta = "gen5ani-shiny"
-    else:
-        pasta = "gen5ani"
+        pasta += "-shiny"
 
-    return f"https://play.pokemonshowdown.com/sprites/{pasta}/{nome}.gif"
+    return f"https://play.pokemonshowdown.com/sprites/{pasta}/{nome}.{extensao}"
+
+
+# Número nacional, descrição e formas disponíveis (com seus tipos) na PokéAPI.
+def buscar_informacoes(nome, traduzir=True):
+    nome = normalizar_nome(nome)
+    especie = nome.split("-")[0]
+    nomes_api = {"mrmime": "mr-mime", "mrrime": "mr-rime", "mimejr": "mime-jr",
+                 "nidoranf": "nidoran-f", "nidoranm": "nidoran-m", "hooh": "ho-oh",
+                 "porygonz": "porygon-z", "typenull": "type-null", "jangmoo": "jangmo-o",
+                 "hakamoo": "hakamo-o", "kommoo": "kommo-o", "tapu koko": "tapu-koko",
+                 "tapukoko": "tapu-koko", "tapulele": "tapu-lele", "tapubulu": "tapu-bulu",
+                 "tapufini": "tapu-fini", "greattusk": "great-tusk",
+                 "screamtail": "scream-tail", "brutebonnet": "brute-bonnet",
+                 "fluttermane": "flutter-mane", "slitherwing": "slither-wing",
+                 "sandyshocks": "sandy-shocks", "irontreads": "iron-treads",
+                 "ironbundle": "iron-bundle", "ironhands": "iron-hands",
+                 "ironjugulis": "iron-jugulis", "ironmoth": "iron-moth",
+                 "ironthorns": "iron-thorns", "roaringmoon": "roaring-moon",
+                 "ironvaliant": "iron-valiant", "walkingwake": "walking-wake",
+                 "ironleaves": "iron-leaves", "gougingfire": "gouging-fire",
+                 "ragingbolt": "raging-bolt", "ironboulder": "iron-boulder",
+                 "ironcrown": "iron-crown", "wochien": "wo-chien",
+                 "chienpao": "chien-pao", "tinglu": "ting-lu", "chiyu": "chi-yu"}
+    especie = nomes_api.get(especie, especie)
+    url = f"https://pokeapi.co/api/v2/pokemon-species/{especie}/"
+    resposta = requests.get(url, timeout=10)
+    resposta.raise_for_status()
+    dados = resposta.json()
+
+    descricao = "Descrição não disponível."
+    for texto in dados["flavor_text_entries"]:
+        if texto["language"]["name"] == "en":
+            descricao = " ".join(texto["flavor_text"].split())
+            break
+
+    # Tipos da PokéAPI com os mesmos nomes usados no catálogo.
+    tipos_api = {"normal": "Normal", "fire": "Fogo", "water": "Água", "grass": "Planta",
+                 "electric": "Elétrico", "ice": "Gelo", "fighting": "Lutador",
+                 "poison": "Veneno", "ground": "Terrestre", "flying": "Voador",
+                 "psychic": "Psíquico", "bug": "Inseto", "rock": "Pedra",
+                 "ghost": "Fantasma", "dragon": "Dragão", "dark": "Sombrio",
+                 "steel": "Aço", "fairy": "Fada"}
+
+    formas = []
+    tipos_formas = {}
+    for variedade in dados["varieties"]:
+        forma = variedade["pokemon"]["name"]
+        if forma.endswith(("-mega", "-mega-x", "-mega-y", "-gmax")):
+            forma_nome = forma.replace("-mega-x", "-megax").replace("-mega-y", "-megay")
+            formas.append(forma_nome)
+
+            # Tipos da forma alternativa (ex.: Mega Charizard X é Fogo / Dragão)
+            tipos_formas[forma_nome] = []
+            try:
+                resposta_forma = requests.get(variedade["pokemon"]["url"], timeout=10)
+                resposta_forma.raise_for_status()
+                for tipo in resposta_forma.json()["types"]:
+                    nome_tipo = tipo["type"]["name"]
+                    tipos_formas[forma_nome].append(tipos_api.get(nome_tipo, nome_tipo.title()))
+            except requests.RequestException:
+                pass
+
+    #tRADUÇÃO DA DESCRIÇÃO DO POKEMON PARA PORTUGUÊS
+    descricao = descricao.replace("\n", " ").replace("\f", " ")
+    if traduzir:
+        try:
+            descricao = GoogleTranslator(
+            source="en", target="pt"
+            ).translate(descricao)
+        except Exception:
+            # Segunda opção do deep-translator; se também falhar, mantém o original
+            try:
+                descricao = MyMemoryTranslator(
+                source="en-GB", target="pt-BR"
+                ).translate(descricao)
+            except Exception:
+                pass
+
+
+    return {"numero_pokedex": dados["id"], "descricao": descricao, "formas": formas,
+            "tipos_formas": tipos_formas}
 
 
 class Jogo:
-    def __init__(self, nome, tipo1, tipo2, geracao, foto, numero_pokedex, estagio_evolucao, regiao, shiny=False):
+    def __init__(self, nome, tipo1, tipo2, geracao, foto, numero_pokedex, estagio_evolucao, regiao, descricao="Descrição não disponível."):
         self._nome = self._validar_string(nome, "nome").title()
         self._tipo1 = self._validar_string(tipo1, "tipo1")
         self._tipo2 = self._validar_tipo2(tipo2)
@@ -34,7 +138,7 @@ class Jogo:
         self._estagio_evolucao = self._validar_int(estagio_evolucao, "estágio de evolução")
         self._geracao = self._validar_int(geracao, "geração")
         self._regiao = self._validar_string(regiao, "regiao")
-        self._shiny = self._validar_bool(shiny)
+        self._descricao = self._validar_string(descricao, "descricao")
 
     # Validação
     @staticmethod
@@ -56,12 +160,6 @@ class Jogo:
         if isinstance(valor, str) and not valor.strip():
             return None
         return Jogo._validar_string(valor, "tipo2")
-
-    @staticmethod
-    def _validar_bool(valor):
-        if not isinstance(valor, bool):
-            raise ValueError("O atributo shiny deve ser um valor booleano.")
-        return valor
 
     # Propriedades de leitura
     @property
@@ -98,8 +196,8 @@ class Jogo:
         return self._regiao
 
     @property
-    def shiny(self):
-        return self._shiny
+    def descricao(self):
+        return self._descricao
 
     # Representação textual
     def __str__(self):
@@ -110,8 +208,9 @@ class Jogo:
 
         return (f"#{self.numero_pokedex:03d} - {self.nome} ({tipos}) - "
                 f"Geração: {self.geracao} - Estágio: {self.estagio_evolucao} - "
-                f"Shiny: {self.shiny}")
+                f"Região: {self.regiao}")
 
     def mostrar_detalhe(self):
         print(self)
         print(f"Foto: {self.foto}")
+        print(f"Descrição: {self.descricao}")

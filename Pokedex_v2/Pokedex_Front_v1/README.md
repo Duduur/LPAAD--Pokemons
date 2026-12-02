@@ -1,7 +1,7 @@
 # Pokédex – Front-end v1
 
 Interface web para o `Catalogo_Pokemon_2.1`. O `app.py` importa as classes
-`Jogo` e `Catalogo` e a função `buscar_foto`.
+`Jogo` e `Catalogo` e as funções `buscar_foto`, `buscar_informacoes` e `normalizar_nome`.
 
 Use a [Pokédex online no Render](https://pokedex-46tz.onrender.com/) ou veja a [visão geral do projeto](../../README.md).
 
@@ -29,7 +29,10 @@ As duas pastas devem ficar **lado a lado**. Se estiverem em outro lugar, ajuste
 | Busca por número | `filtrar_por_numero` |
 | Filtro por tipo / geração / região | `filtrar_por_tipo`, `filtrar_por_geracao`, `filtrar_por_regiao` |
 | Somente favoritos | lista `catalogo.favoritos` |
-| Cadastrar Pokémon | `buscar_foto` + `Jogo(...)` + `adicionar_pokemon` |
+| Cadastrar Pokémon (sprite, número e descrição pelo nome) | `buscar_foto` + `buscar_informacoes` + `Jogo(...)` + `adicionar_pokemon` |
+| Editar Pokémon | `buscar_por_numero` + `atualizar_pokemon` |
+| Detalhes (clique no card), com formas Mega / Gigantamax | `buscar_por_numero` + `buscar_informacoes` + `buscar_foto` |
+| Botão Shiny (card e detalhes) | `buscar_foto(nome, True)`; só visual, não altera o CSV |
 | Favoritar (estrela) | `favoritar_pokemon` / `desfavoritar_pokemon` |
 | Remover (lixeira, aparece ao passar o mouse) | `remover_pokemon` |
 | Persistência | `importar_csv` ao iniciar, `exportar_csv` após cada alteração |
@@ -37,6 +40,12 @@ As duas pastas devem ficar **lado a lado**. Se estiverem em outro lugar, ajuste
 "Surpreenda-me!" e "Organizar por" só reorganizam os cards na tela.
 
 Os sprites animados são carregados do Pokémon Showdown. Use o nome em inglês,
-por exemplo `Squirtle` ou `Mr-Mime`. Também há suporte a sprites shiny e formas
-regionais, como `Alola Raichu` ou `Raichu-Alola`. O carregamento da imagem depende
+por exemplo `Squirtle` ou `Mr-Mime`. Também há suporte a formas regionais, como
+`Alola Raichu` ou `Raichu-Alola`. Cada Pokémon é identificado pelo número + nome.
+O shiny é apenas visual: o CSV guarda só o sprite normal.
+Quando não existe GIF animado (`gen5ani`), a página troca automaticamente pelo PNG
+em pixel art (`gen5`), gerado por `buscar_foto(nome, shiny, animado=False)`.
+Nos detalhes, Mega Evoluções e Gigantamax têm animação de transformação e mostram
+temporariamente os tipos da forma (da PokéAPI), sem alterar o cadastro.
+As descrições são traduzidas para português (`deep-translator`) uma única vez, no cadastro. O carregamento da imagem depende
 da disponibilidade do sprite no serviço externo.
