@@ -3,6 +3,8 @@
 Interface web para o `Catalogo_Pokemon_2.1`. O `app.py` importa as classes
 `Jogo` e `Catalogo` e a função `buscar_foto`.
 
+Use a [Pokédex online no Render](https://pokedex-46tz.onrender.com/) ou veja a [visão geral do projeto](../../README.md).
+
 ## Estrutura
 
 ```
@@ -18,25 +20,6 @@ Pokedex_Front_v1/
 
 As duas pastas devem ficar **lado a lado**. Se estiverem em outro lugar, ajuste
 `PASTA_CATALOGO` no início do `app.py`.
-
-## Como rodar
-
-No Windows, abra o terminal na raiz do repositório, onde está o `README.md`
-principal, e execute:
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r .\Pokedex_v2\Pokedex_Front_v1\requirements.txt
-.\.venv\Scripts\python.exe .\Pokedex_v2\Pokedex_Front_v1\app.py
-```
-
-Abra http://127.0.0.1:5000 no navegador.
-
-Se aparecer `ModuleNotFoundError: No module named 'requests'` ou `'flask'`,
-o Python usado para executar o programa está sem essas dependências. Usar
-`python.exe -m pip` do próprio `.venv` garante que a instalação e a execução
-ocorram no mesmo ambiente. O comando `python` sozinho também pode apontar
-para o atalho da Microsoft Store no Windows; o caminho explícito acima evita esse atalho.
 
 ## O que a tela faz
 
