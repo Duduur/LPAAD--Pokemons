@@ -703,6 +703,40 @@ function redefinirFiltros() {
 }
 
 // ---------- Modal de cadastro ----------
+// Abertura/fechamento em forma de livro: o CSS anima as classes "abrindo" e "fechando".
+// O fim de cada fase é detectado pelo evento "animationend", com um tempo-limite de
+// segurança, para que o modal nunca fique preso (nem dependa de imagens externas).
+const TEMPO_ABRIR = 800;   // ms (abrir-tampa: 0.15s + 0.6s)
+const TEMPO_FECHAR = 720;  // ms (fundo-sair: 0.45s + 0.22s)
+let timerAnimacaoModal;
+
+function finalizarAnimacaoModal() {
+    clearTimeout(timerAnimacaoModal);
+    modal.removeEventListener("animationend", aoTerminarAnimacaoModal);
+    if (modal.classList.contains("fechando")) {
+        modal.classList.remove("fechando");
+        modal.hidden = true;
+        document.body.classList.remove("sem-rolagem");
+        document.getElementById("botao-cadastrar").focus();
+    }
+    modal.classList.remove("abrindo");
+}
+
+function aoTerminarAnimacaoModal(evento) {
+    const fim = modal.classList.contains("fechando") ? "fundo-sair" : "abrir-tampa";
+    if (evento.animationName.startsWith(fim)) finalizarAnimacaoModal();
+}
+
+function animarModal(classe, tempo) {
+    clearTimeout(timerAnimacaoModal);
+    modal.removeEventListener("animationend", aoTerminarAnimacaoModal);
+    modal.classList.remove("abrindo", "fechando");
+    void modal.offsetWidth; // reinicia a animação mesmo se a classe for repetida
+    modal.classList.add(classe);
+    modal.addEventListener("animationend", aoTerminarAnimacaoModal);
+    timerAnimacaoModal = setTimeout(finalizarAnimacaoModal, tempo + 150);
+}
+
 function abrirModal() {
     formCadastro.reset();
     limparSprite();
@@ -717,14 +751,16 @@ function abrirModal() {
     atualizarPrevia();
     modal.hidden = false;
     document.body.classList.add("sem-rolagem");
-    cadNome.focus();
+    animarModal("abrindo", TEMPO_ABRIR);
+    cadNome.focus({ preventScroll: true });
 }
 
 function fecharModal() {
+    if (modal.hidden || modal.classList.contains("fechando")) return;
     limparSprite();
-    modal.hidden = true;
-    document.body.classList.remove("sem-rolagem");
-    document.getElementById("botao-cadastrar").focus();
+    clearTimeout(timerNumero);
+    buscaNumero++;
+    animarModal("fechando", TEMPO_FECHAR);
 }
 
 // ---------- Inicialização ----------
